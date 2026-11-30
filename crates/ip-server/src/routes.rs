@@ -626,14 +626,7 @@ pub(crate) async fn jpeg_file(
     let mut resp = ServeFile::new(&path)
         .oneshot(req)
         .await
-        .map_err(|e| {
-            tracing::error!(path = %path.display(), error = %e, "serving a cached image failed");
-            ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal",
-                "cached image is not readable",
-            )
-        })?
+        .unwrap_or_else(|e| match e {})
         .into_response();
     if !resp.status().is_success() {
         return Ok(resp);
@@ -715,14 +708,7 @@ pub async fn original(
     let mut resp = ServeFile::new(path)
         .oneshot(req)
         .await
-        .map_err(|e| {
-            tracing::error!(error = %e, "serving an original failed");
-            ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal",
-                "internal server error",
-            )
-        })?
+        .unwrap_or_else(|e| match e {})
         .into_response();
     if resp.status().is_success() {
         resp.headers_mut().insert(

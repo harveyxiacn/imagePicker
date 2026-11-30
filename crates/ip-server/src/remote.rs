@@ -973,7 +973,7 @@ async fn file(
     let mut resp = ServeFile::new(&path)
         .oneshot(Request::new(Body::empty()))
         .await
-        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string()))?
+        .unwrap_or_else(|e| match e {})
         .into_response();
     if resp.status() == StatusCode::NOT_FOUND {
         return Err(ApiError::not_found("no such file (it may have expired)"));
