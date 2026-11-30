@@ -41,6 +41,11 @@ export function useEditActions(photo: Photo | undefined, photos: Photo[], onClos
     if (st.cropMode) return
     st.setCompare(st.compare === 'split' ? 'off' : 'split')
   }, [])
+  const toggleSide = useCallback(() => {
+    const st = useEdit.getState()
+    if (st.cropMode) return
+    st.setCompare(st.compare === 'side' ? 'off' : 'side')
+  }, [])
 
   const copy = useCallback(() => useEdit.getState().setCopyDialog(true), [])
 
@@ -93,8 +98,8 @@ export function useEditActions(photo: Photo | undefined, photos: Photo[], onClos
   }, [qc, t])
 
   return useMemo(
-    () => ({ undo: doUndo, redo: doRedo, toggleOriginal, toggleSplit, copy, paste, sync, groupIds, resetAll: resetEverything, close: () => latest.current.onClose() }),
-    [doUndo, doRedo, toggleOriginal, toggleSplit, copy, paste, sync, groupIds, resetEverything],
+    () => ({ undo: doUndo, redo: doRedo, toggleOriginal, toggleSplit, toggleSide, copy, paste, sync, groupIds, resetAll: resetEverything, close: () => latest.current.onClose() }),
+    [doUndo, doRedo, toggleOriginal, toggleSplit, toggleSide, copy, paste, sync, groupIds, resetEverything],
   )
 }
 

@@ -281,8 +281,8 @@ export function BestTake() {
         </div>
       </header>
 
-      <div className="relative flex min-h-0 flex-1">
-        <main className="min-w-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 max-md:flex-col">
+        <main className="min-h-0 min-w-0 flex-1">
           {basePhoto && plan ? (
             <BestTakeCanvas photo={basePhoto} people={view} boxes={boxes} selected={selectedKey} onSelect={setSelected} original={original} />
           ) : (
@@ -291,7 +291,7 @@ export function BestTake() {
             </div>
           )}
         </main>
-        <aside className="w-[320px] shrink-0 overflow-y-auto border-l border-line bg-panel" aria-label={t('besttake.panel')}>
+        <aside className="w-[320px] shrink-0 overflow-y-auto border-l border-line bg-panel max-md:max-h-[42vh] max-md:w-full max-md:border-t max-md:border-l-0" aria-label={t('besttake.panel')}>
           {plan && view.length === 0 ? (
             <div className="p-6 text-center text-muted" data-testid="bt-nobody">
               {t('besttake.noPeople')}

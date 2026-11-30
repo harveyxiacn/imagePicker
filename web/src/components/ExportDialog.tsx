@@ -139,7 +139,7 @@ export function ExportDialog({ open, onOpenChange, selectedIds, allIds, fullIds,
           </>
         }
       >
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 pb-6">
           {byFolder && (
             <div className="flex flex-col gap-1" data-testid="export-folders">
               <span className="text-muted">{t('export.byPerson')}</span>

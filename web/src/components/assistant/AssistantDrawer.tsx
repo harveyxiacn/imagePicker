@@ -18,7 +18,8 @@ import { ConfirmDialog } from '../settings/controls'
 
 const chordLabel = (spec?: string) => (spec ? formatSpec(spec).join('+') : '')
 
-const CHIPS = ['best', 'tone', 'picked', 'bystanders'] as const
+const LIBRARY_CHIPS = ['best', 'tone', 'picked', 'bystanders'] as const
+const EDIT_CHIPS = ['portrait', 'suggest', 'tone', 'bystanders'] as const
 
 /** Ctrl+J toggle, mounted once per page that has a photo context (library, edit). Renders the drawer itself. */
 export function AssistantHost({ sessionId, photoId = null }: { sessionId: number; photoId?: number | null }) {
@@ -85,10 +86,17 @@ function AssistantDrawer({ sessionId, photoId }: { sessionId: number; photoId: n
   const planning = useAssistant((s) => s.planning)
   const setOpen = useAssistant((s) => s.setOpen)
   const dispatch = useAssistant((s) => s.dispatch)
+  const bindSession = useAssistant((s) => s.bindSession)
   const [text, setText] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
   const bottom = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    bindSession(sessionId)
+  }, [sessionId, bindSession])
+
+  const chips = photoId !== null ? EDIT_CHIPS : LIBRARY_CHIPS
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' })
@@ -163,7 +171,7 @@ function AssistantDrawer({ sessionId, photoId }: { sessionId: number; photoId: n
 
       <div className="shrink-0 border-t border-line p-3" style={{ paddingBottom: kb ? undefined : 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}>
         <div className="mb-2 flex flex-wrap gap-1.5" data-testid="assistant-chips">
-          {CHIPS.map((c) => (
+          {chips.map((c) => (
             <button key={c} className="chip chip-ai" disabled={planning} onClick={() => send(t(`assistant.chip_${c}_prompt`))} data-testid={`chip-${c}`}>
               {t(`assistant.chip_${c}`)}
             </button>

@@ -223,7 +223,15 @@ pub fn expression_score(f: &FaceFeat) -> Option<f64> {
         parts.push((0.40, clamp01(e)));
     }
     if let Some(s) = f.smile {
-        parts.push((0.20, 0.4 + 0.6 * clamp01(s)));
+        // Concave saturating curve: natural smiles (~0.4-0.75) earn almost full credit while
+        // extreme open-mouth laughs gain only marginal extra weight, keeping monotonicity.
+        let s_clamped = clamp01(s);
+        let natural_smile = if s_clamped <= 0.75 {
+            0.4 + 0.55 * (s_clamped / 0.75)
+        } else {
+            0.95 + 0.05 * ((s_clamped - 0.75) / 0.25)
+        };
+        parts.push((0.20, natural_smile));
     }
     if let Some(g) = f.gaze {
         parts.push((0.15, clamp01(g)));
@@ -242,6 +250,24 @@ pub fn expression_score(f: &FaceFeat) -> Option<f64> {
         return None;
     }
     Some(parts.iter().map(|(w, v)| w * v).sum::<f64>() / w)
+}
+
+/// Relaxed eyes-open threshold when a subject is genuinely laughing (`smile >= 0.65` and
+/// `mouth_open >= 0.15`): natural happy squinting should not cap a great laugh at 2 stars.
+pub const EYES_CLOSED_LAUGH_BELOW: f64 = 0.30;
+
+/// Whether a face counts as having closed eyes, accounting for natural laughing squints.
+pub fn is_closed_eyes(f: &FaceFeat) -> bool {
+    let Some(e) = f.eyes_open else {
+        return false;
+    };
+    let laughing = f.smile.unwrap_or(0.0) >= 0.65 && f.mouth_open.unwrap_or(0.0) >= 0.15;
+    let threshold = if laughing {
+        EYES_CLOSED_LAUGH_BELOW
+    } else {
+        EYES_CLOSED_BELOW
+    };
+    e < threshold
 }
 
 /// `is_subject` per face of one photo (docs/03 §4.2), in two passes:
@@ -470,10 +496,7 @@ pub fn detect_issues(feat: &PhotoFeat, scene: &str) -> (Vec<Issue>, Vec<Issue>) 
     let mut issues = Vec::new();
     let mut hard = Vec::new();
     let subjects: Vec<&FaceFeat> = feat.faces.iter().filter(|f| f.is_subject).collect();
-    if subjects
-        .iter()
-        .any(|f| f.eyes_open.map(|e| e < EYES_CLOSED_BELOW).unwrap_or(false))
-    {
+    if subjects.iter().any(|f| is_closed_eyes(f)) {
         issues.push(Issue::ClosedEyes);
         hard.push(Issue::ClosedEyes);
     }
@@ -618,7 +641,7 @@ pub fn score_photo(feat: &PhotoFeat) -> PhotoScore {
         let params = if *i == Issue::ClosedEyes {
             let ids: Vec<Value> = subjects
                 .iter()
-                .filter(|f| f.eyes_open.map(|e| e < EYES_CLOSED_BELOW).unwrap_or(false))
+                .filter(|f| is_closed_eyes(f))
                 .map(|f| f.person_id.map(Value::from).unwrap_or(Value::Null))
                 .collect();
             let first = ids.iter().find(|v| !v.is_null()).cloned();
@@ -1645,5 +1668,23 @@ mod tests {
         b.composition = Some(0.9);
         let (sa, sb) = (score_photo(&a), score_photo(&b));
         assert!(sb.q > sa.q - 0.01);
+    }
+
+    #[test]
+    fn laughing_squint_is_not_flagged_as_closed_eyes() {
+        let mut laugh = face(0.36, true);
+        laugh.smile = Some(0.82);
+        laugh.mouth_open = Some(0.30);
+        assert!(!is_closed_eyes(&laugh));
+
+        let mut blink = face(0.36, true);
+        blink.smile = Some(0.10);
+        blink.mouth_open = Some(0.02);
+        assert!(is_closed_eyes(&blink));
+
+        let mut tightly_shut = face(0.20, true);
+        tightly_shut.smile = Some(0.85);
+        tightly_shut.mouth_open = Some(0.35);
+        assert!(is_closed_eyes(&tightly_shut));
     }
 }

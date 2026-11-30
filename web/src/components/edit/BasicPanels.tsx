@@ -45,9 +45,6 @@ export function AiPanel() {
             {t(`edit.auto_${mode}`)}
           </button>
         ))}
-        <button className="btn" disabled title={t('common.soon')}>
-          {t('edit.matchRef')}
-        </button>
         <EditSuggest />
       </div>
       {applied && (

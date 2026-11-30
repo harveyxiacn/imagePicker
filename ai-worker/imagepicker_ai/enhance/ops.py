@@ -82,7 +82,7 @@ def upscale_tiled(
     progress: Callable[[int, int], None] | None = None,
 ) -> np.ndarray:
     up = run_tiled(
-        rgb, net, tile=tile, overlap=16, scale=scale, multiple=1, blend=False, progress=progress
+        rgb, net, tile=tile, overlap=16, scale=scale, multiple=1, blend=True, progress=progress
     )
     if strength < 0.999:
         h, w = rgb.shape[:2]

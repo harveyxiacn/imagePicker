@@ -47,6 +47,11 @@ pub const LOGIT_BIAS: f64 = -16.5;
 pub const CONFIDENT_SIMILARITY: f32 = 0.095;
 /// Adaptive cut-off: standard deviations above the mean cosine of the scope.
 pub const ADAPTIVE_Z: f32 = 2.0;
+/// When a query has a confident top match (`best >= CONFIDENT_SIMILARITY`), drop tail noise
+/// whose cosine falls below `best * RELATIVE_TOP1_RATIO` (capped at `CONFIDENT_SIMILARITY`).
+/// Prevents rare-concept queries (e.g. 10 cats in 1000 photos) from pulling in unrelated tail
+/// items when `mean + ADAPTIVE_Z * std` dips low.
+pub const RELATIVE_TOP1_RATIO: f64 = 0.72;
 /// Below this many compared photos the mean / deviation say little: only `CONFIDENT_SIMILARITY`.
 pub const ADAPTIVE_MIN_PHOTOS: usize = 30;
 pub const DEFAULT_LIMIT: usize = 200;
@@ -161,7 +166,14 @@ pub fn adaptive_cutoff(cosines: &[f32]) -> f64 {
         .map(|c| (*c as f64 - mean).powi(2))
         .sum::<f64>()
         / n as f64;
-    confident.min(mean + ADAPTIVE_Z as f64 * var.sqrt())
+    let stat_cut = mean + ADAPTIVE_Z as f64 * var.sqrt();
+    let best = cosines.iter().copied().fold(f32::NEG_INFINITY, f32::max) as f64;
+    let cut = if best >= confident {
+        stat_cut.max((best * RELATIVE_TOP1_RATIO).min(confident * 0.95))
+    } else {
+        stat_cut
+    };
+    confident.min(cut)
 }
 
 /// Ranks `(photo_id, embedding)` rows against a (normalised) query vector. Rows whose embedding
@@ -480,5 +492,16 @@ mod tests {
         c[0] = 0.2;
         let cut = adaptive_cutoff(&c);
         assert!(cut > 0.0 && cut < CONFIDENT_SIMILARITY as f64, "{cut}");
+    }
+
+    #[test]
+    fn adaptive_cutoff_drops_tail_noise_when_top_match_is_confident() {
+        // Simulates a rare-concept query (e.g. "a cat"): 5 strong matches around 0.12,
+        // 5 weak tail distractors at 0.075, and 90 unrelated photos around 0.03.
+        let mut c = vec![0.03f32; 90];
+        c.extend(std::iter::repeat_n(0.075f32, 5));
+        c.extend(std::iter::repeat_n(0.12f32, 5));
+        let cut = adaptive_cutoff(&c);
+        assert!(cut > 0.08 && cut < 0.12, "cut={cut}");
     }
 }

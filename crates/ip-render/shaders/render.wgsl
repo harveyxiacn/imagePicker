@@ -716,7 +716,8 @@ fn beauty_px(k: u32, c: vec3<f32>, m: f32, u: f32, v: f32) -> vec3<f32> {
             lab.z = lab.z * cs;
         }
         if (fl & 16u) != 0u {
-            let w = f.z * R(k, 7u);
+            let tooth_gate = ss(0.35, 0.55, lab.x);
+            let w = f.z * R(k, 7u) * tooth_gate;
             lab.x = lab.x + 0.08 * w * hp;
             lab.y = lab.y * (1.0 - 0.25 * w);
             lab.z = lab.z * (1.0 - 0.6 * w);

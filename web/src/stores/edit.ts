@@ -3,7 +3,8 @@ import { persist } from 'zustand/middleware'
 import type { EditSection, EditStack } from '@/api/types'
 import { emptyStack, type AdjustDiff } from '@/lib/edit'
 
-export type CompareMode = 'off' | 'original' | 'split'
+export type CompareMode = 'off' | 'original' | 'split' | 'side'
+export type EditTab = 'all' | 'color' | 'local' | 'portrait' | 'repair' | 'presets'
 export type SaveState = 'idle' | 'saving' | 'error'
 /** Panels of the right column that can be collapsed. */
 export type PanelId =
@@ -48,8 +49,14 @@ interface EditState {
   cropMode: boolean
   maskOverlay: boolean
   activeLocal: number | null
-  /** Alt held while dragging a slider (clipping preview stub). */
+  /** Alt held while dragging a slider (live highlight/shadow clipping overlay). */
   clipping: boolean
+  /** Persistent clipping overlay toggled from the histogram corners. */
+  clipOverlay: boolean
+  /** Latest rendered preview image URL shared with the Histogram widget. */
+  previewUrl: string | null
+  /** Active category tab in EditPanel ('all' shows all sections). */
+  activeTab: EditTab
   /** slider keys highlighted after an AI apply */
   flash: string[]
   autoApplied: AutoApplied | null
@@ -73,6 +80,9 @@ interface EditState {
   setMaskOverlay: (b: boolean) => void
   setActiveLocal: (i: number | null) => void
   setClipping: (b: boolean) => void
+  setClipOverlay: (b: boolean) => void
+  setPreviewUrl: (url: string | null) => void
+  setActiveTab: (tab: EditTab) => void
   setFlash: (keys: string[]) => void
   setAutoApplied: (a: AutoApplied | null) => void
   setClipboard: (c: Clipboard | null) => void
@@ -97,6 +107,9 @@ export const useEdit = create<EditState>()(
       maskOverlay: false,
       activeLocal: null,
       clipping: false,
+      clipOverlay: false,
+      previewUrl: null,
+      activeTab: 'all',
       flash: [],
       autoApplied: null,
       clipboard: null,
@@ -131,6 +144,9 @@ export const useEdit = create<EditState>()(
       setMaskOverlay: (maskOverlay) => set({ maskOverlay }),
       setActiveLocal: (activeLocal) => set({ activeLocal }),
       setClipping: (clipping) => set({ clipping }),
+      setClipOverlay: (clipOverlay) => set({ clipOverlay }),
+      setPreviewUrl: (previewUrl) => set({ previewUrl }),
+      setActiveTab: (activeTab) => set({ activeTab }),
       setFlash: (flash) => set({ flash }),
       setAutoApplied: (autoApplied) => set({ autoApplied }),
       setClipboard: (clipboard) => set({ clipboard }),

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Photo } from '@/api/types'
 import { aspectRatio, beforeRequest, cropToolStack, FULL_RECT, getCrop, localOps, setCrop, stackKey } from '@/lib/edit'
@@ -9,6 +9,7 @@ import { FIT_VIEW, type ViewState } from '@/lib/zoom'
 import { useEdit } from '@/stores/edit'
 import { useRepair } from '@/stores/repair'
 import { ZoomPane } from '../ZoomPane'
+import { ClippingOverlay } from './Histogram'
 import { CropOverlay, MaskHandles, MaskOverlay, SplitOverlay } from './Overlays'
 import { BrushOverlay, BystanderOverlay } from './RepairOverlays'
 import { usePreviewFrame } from './usePreviewFrame'
@@ -28,6 +29,8 @@ export function EditCanvas({ photo }: { photo: Photo }) {
   const maskOverlay = useEdit((s) => s.maskOverlay)
   const activeLocal = useEdit((s) => s.activeLocal)
   const clipping = useEdit((s) => s.clipping)
+  const clipOverlay = useEdit((s) => s.clipOverlay)
+  const showClipping = (clipping || clipOverlay) && !cropMode
   const brush = useRepair((s) => s.brush)
   const hoverBystanders = useRepair((s) => s.hoverBystanders)
   const [box, size] = useElementSize<HTMLDivElement>()
@@ -49,16 +52,23 @@ export function EditCanvas({ photo }: { photo: Photo }) {
   const beforeFrame = usePreviewFrame({ photoId: photo.id, body: before.body, bodyKey: before.key, dragging, container: size, enabled: ready && compare !== 'off' && !cropMode })
 
   const showingOriginal = compare === 'original' && !cropMode
+  const showingSide = compare === 'side' && !cropMode
   const shown = showingOriginal ? (beforeFrame.frame ?? mainFrame.frame) : mainFrame.frame
   const imageSize = shown ? { w: shown.w, h: shown.h } : undefined
   const frameAspect = shown ? shown.w / shown.h : (photo.width ?? 3) / (photo.height ?? 2)
   const photoAspect = (photo.width ?? 3) / (photo.height ?? 2)
+
+  // Publish the active rendered preview URL to the Histogram widget.
+  useEffect(() => {
+    useEdit.getState().setPreviewUrl(shown?.url ?? null)
+  }, [shown?.url])
 
   const locals = localOps(stack)
   const activeOp = activeLocal !== null ? locals[activeLocal]?.op : undefined
 
   const overlay = (
     <>
+      {showClipping && <ClippingOverlay src={shown?.url ?? null} />}
       {compare === 'split' && !cropMode && (
         <SplitOverlay before={beforeFrame.frame?.url ?? null} pos={splitPos} onPos={(n) => useEdit.getState().setSplitPos(n)} />
       )}
@@ -80,14 +90,40 @@ export function EditCanvas({ photo }: { photo: Photo }) {
 
   return (
     <div ref={box} className="relative h-full w-full" data-testid="edit-canvas">
-      <ZoomPane
-        photo={photo}
-        view={view}
-        onViewChange={(v) => setViewState({ key: viewKey, view: v })}
-        src={shown?.url ?? null}
-        imageSize={imageSize}
-        overlay={overlay}
-      />
+      {showingSide ? (
+        <div className="grid h-full w-full grid-cols-2 gap-1 bg-bg p-1" data-testid="compare-side-view">
+          <div className="relative h-full w-full overflow-hidden rounded-control border border-line/60">
+            <ZoomPane
+              photo={photo}
+              view={view}
+              onViewChange={(v) => setViewState({ key: viewKey, view: v })}
+              src={beforeFrame.frame?.url ?? mainFrame.frame?.url ?? null}
+              imageSize={imageSize}
+            />
+            <span className="pointer-events-none absolute top-2 left-2 rounded bg-black/65 px-1.5 py-0.5 text-xs font-medium text-white">{t('edit.before')}</span>
+          </div>
+          <div className="relative h-full w-full overflow-hidden rounded-control border border-line/60">
+            <ZoomPane
+              photo={photo}
+              view={view}
+              onViewChange={(v) => setViewState({ key: viewKey, view: v })}
+              src={mainFrame.frame?.url ?? null}
+              imageSize={imageSize}
+              overlay={showClipping ? <ClippingOverlay src={mainFrame.frame?.url ?? null} /> : undefined}
+            />
+            <span className="pointer-events-none absolute top-2 left-2 rounded bg-black/65 px-1.5 py-0.5 text-xs font-medium text-white">{t('edit.after')}</span>
+          </div>
+        </div>
+      ) : (
+        <ZoomPane
+          photo={photo}
+          view={view}
+          onViewChange={(v) => setViewState({ key: viewKey, view: v })}
+          src={shown?.url ?? null}
+          imageSize={imageSize}
+          overlay={overlay}
+        />
+      )}
       <div className="pointer-events-none absolute top-2 left-2 flex flex-col items-start gap-1">
         {showingOriginal && (
           <span className="rounded bg-black/65 px-1.5 py-0.5 text-xs font-medium text-white" data-testid="original-chip">
@@ -95,7 +131,7 @@ export function EditCanvas({ photo }: { photo: Photo }) {
           </span>
         )}
         {cropMode && <span className="rounded bg-accent px-1.5 py-0.5 text-xs font-semibold text-accent-fg">{t('edit.cropTool')}</span>}
-        {clipping && <span className="rounded bg-black/65 px-1.5 py-0.5 text-xs text-white/85">{t('edit.clippingSoon')}</span>}
+        {showClipping && <span className="rounded bg-black/65 px-1.5 py-0.5 text-xs text-white/90">{t('edit.clippingSoon')}</span>}
         {mainFrame.error && <span className="rounded bg-danger/90 px-1.5 py-0.5 text-xs text-white">{mainFrame.error}</span>}
       </div>
       {SHOW_BADGE && shown && (

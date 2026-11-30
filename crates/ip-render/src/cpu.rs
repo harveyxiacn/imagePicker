@@ -839,7 +839,9 @@ impl Ctx<'_> {
                 lab[2] *= cs;
             }
             if fl & r::FB_TEETH != 0 {
-                let w = f[2] * rec[r::B_TEETH];
+                // Gate by OKLab lightness so dark mouth cavity / shadow pixels are not washed out.
+                let tooth_gate = smoothstep(0.35, 0.55, lab[0]);
+                let w = f[2] * rec[r::B_TEETH] * tooth_gate;
                 lab[0] += 0.08 * w * hp;
                 lab[1] *= 1.0 - 0.25 * w;
                 lab[2] *= 1.0 - 0.6 * w;

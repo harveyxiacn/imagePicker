@@ -1,4 +1,4 @@
-import { ChevronsUpDown, FolderPlus, Layers, Search, Star, X } from 'lucide-react'
+import { ChevronsUpDown, FolderPlus, Layers, Search, SlidersHorizontal, Star, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDevices, usePeople, useSession } from '@/api/queries'
@@ -114,6 +114,17 @@ export function FilterBar({ sessionId, shown, total, showSize }: Props) {
 
   const personPill = p.include.length > 0
   const preset = facesPreset(p)
+  const advancedCount =
+    (filter.color ? 1 : 0) +
+    (filter.device.length ? 1 : 0) +
+    (filter.lens.length ? 1 : 0) +
+    (filter.tags.length ? 1 : 0) +
+    (filter.takenFrom !== null || filter.takenTo !== null ? 1 : 0) +
+    (filter.sharp !== null ? 1 : 0) +
+    (filter.issueMode !== 'all' ? 1 : 0) +
+    (filter.sceneType !== null ? 1 : 0)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const showAdvanced = moreOpen || advancedCount > 0
   const showPills = personPill || p.exclude.length > 0 || preset !== 'any' || filter.issueMode !== 'all' || filter.sceneType !== null || filter.device.length > 0 || filter.lens.length > 0 || filter.tags.length > 0 || filter.takenFrom !== null || filter.takenTo !== null || filter.sharp !== null || filter.faceIds.length > 0 || filter.bestOnly || filter.edited || filter.search !== ''
 
   return (
@@ -170,57 +181,19 @@ export function FilterBar({ sessionId, shown, total, showSize }: Props) {
           </select>
         </label>
 
-        <div className="flex items-center gap-2" role="group" aria-label={t('filter.color')}>
-          <span className="text-muted">{t('filter.color')}</span>
-          {COLOR_NAMES.map((c) => (
-            <button
-              key={c}
-              className="hit h-4 w-4 rounded-full border-2 transition-transform hover:scale-110"
-              style={{ background: colorVar(c), borderColor: filter.color === c ? 'var(--fg)' : 'transparent' }}
-              aria-label={t(`color.${c}`)}
-              aria-pressed={filter.color === c}
-              onClick={() => setFilter({ color: filter.color === c ? null : c })}
-            />
-          ))}
-        </div>
-
         <PersonFilterButton sessionId={sessionId} resultCount={shown} />
-        <DeviceFilterButton sessionId={sessionId} />
-        <LensFilterButton sessionId={sessionId} />
-        <TagFilterButton sessionId={sessionId} />
-        <DateFilterButton sessionId={sessionId} />
-        <SharpFilter />
 
-        <label className="flex items-center gap-1.5">
-          <span className="text-muted">{t('filter.issues')}</span>
-          <select className="field !px-1.5" value={issueValue(filter)} onChange={(e) => setIssue(e.target.value)} aria-label={t('filter.issues')} data-testid="issues-filter">
-            <option value="all">{t('filter.issues_all')}</option>
-            <option value="none">{t('filter.issues_none')}</option>
-            <option value="any">{t('filter.issues_any')}</option>
-            {ISSUES.map((i) => (
-              <option key={i} value={i}>
-                {t(`issue.${i}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="flex items-center gap-1.5">
-          <span className="text-muted">{t('filter.scene')}</span>
-          <select
-            className="field !px-1.5"
-            value={filter.sceneType ?? ''}
-            onChange={(e) => setFilter({ sceneType: (e.target.value || null) as SceneType | null })}
-            aria-label={t('filter.scene')}
-          >
-            <option value="">{t('filter.scene_all')}</option>
-            {SCENE_TYPES.map((s) => (
-              <option key={s} value={s}>
-                {t(`scene_type.${s}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={showAdvanced}
+          onClick={() => setMoreOpen((v) => !v)}
+          data-testid="filter-more-toggle"
+        >
+          <SlidersHorizontal size={13} />
+          {showAdvanced ? t('filter.less') : t('filter.more')}
+          {advancedCount > 0 && <span className="tnum rounded-full bg-accent px-1.5 text-[10px] font-semibold text-accent-fg">{advancedCount}</span>}
+        </button>
 
         <label className="flex items-center gap-1.5">
           <span className="text-muted">{t('filter.sort')}</span>
@@ -302,6 +275,61 @@ export function FilterBar({ sessionId, shown, total, showSize }: Props) {
           </span>
         </div>
       </div>
+
+      {showAdvanced && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line/60 bg-panel/40 px-3 py-1.5" data-testid="filter-advanced">
+          <div className="flex items-center gap-2" role="group" aria-label={t('filter.color')}>
+            <span className="text-muted">{t('filter.color')}</span>
+            {COLOR_NAMES.map((c) => (
+              <button
+                key={c}
+                className="hit h-4 w-4 rounded-full border-2 transition-transform hover:scale-110"
+                style={{ background: colorVar(c), borderColor: filter.color === c ? 'var(--fg)' : 'transparent' }}
+                aria-label={t(`color.${c}`)}
+                aria-pressed={filter.color === c}
+                onClick={() => setFilter({ color: filter.color === c ? null : c })}
+              />
+            ))}
+          </div>
+
+          <DeviceFilterButton sessionId={sessionId} />
+          <LensFilterButton sessionId={sessionId} />
+          <TagFilterButton sessionId={sessionId} />
+          <DateFilterButton sessionId={sessionId} />
+          <SharpFilter />
+
+          <label className="flex items-center gap-1.5">
+            <span className="text-muted">{t('filter.issues')}</span>
+            <select className="field !px-1.5" value={issueValue(filter)} onChange={(e) => setIssue(e.target.value)} aria-label={t('filter.issues')} data-testid="issues-filter">
+              <option value="all">{t('filter.issues_all')}</option>
+              <option value="none">{t('filter.issues_none')}</option>
+              <option value="any">{t('filter.issues_any')}</option>
+              {ISSUES.map((i) => (
+                <option key={i} value={i}>
+                  {t(`issue.${i}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex items-center gap-1.5">
+            <span className="text-muted">{t('filter.scene')}</span>
+            <select
+              className="field !px-1.5"
+              value={filter.sceneType ?? ''}
+              onChange={(e) => setFilter({ sceneType: (e.target.value || null) as SceneType | null })}
+              aria-label={t('filter.scene')}
+            >
+              <option value="">{t('filter.scene_all')}</option>
+              {SCENE_TYPES.map((s) => (
+                <option key={s} value={s}>
+                  {t(`scene_type.${s}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
 
       {showPills && (
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line/60 px-3 py-1.5" data-testid="filter-pills">

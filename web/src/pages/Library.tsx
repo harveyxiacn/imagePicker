@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
+import { Columns2, Download, Flag, Loader2, X, XCircle } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -248,7 +248,7 @@ export function Library() {
             <CollectionsSidebar sessionId={sessionId} />
           </aside>
         )}
-        <main className="min-w-0 flex-1">
+        <main className="relative min-w-0 flex-1">
           <h1 className="sr-only">{session.data?.title ?? t('library.loading')}</h1>
           {photosQ.isPending ? (
             <div className="flex h-full items-center justify-center gap-2 text-muted">
@@ -272,26 +272,63 @@ export function Library() {
           ) : filter.search !== '' && photos.length === 0 && !photosQ.isPlaceholderData ? (
             <SearchEmpty query={filter.search} meta={photosQ.data?.search} />
           ) : view === 'grid' ? (
-            <Grid
-              items={items}
-              filtered={isFilterActive(filter)}
-              hiddenCount={total != null && shown != null && total > shown ? total - shown : null}
-              onContext={photoMenu.open}
-              onOpen={(id) => {
-                useUi.getState().setActive(id)
-                ctrl.setView('loupe')
-              }}
-              onToggleStack={(id) => {
-                const ui = useUi.getState()
-                ui.setStacks(
-                  ui.expandAll ? { expandAll: false, expanded: new Set() } : { expandAll: false, expanded: toggleInSet(ui.expandedStacks, id) },
-                )
-              }}
-              onToggleScene={(id) => {
-                const ui = useUi.getState()
-                ui.setCollapsedScenes(toggleInSet(ui.collapsedScenes, id))
-              }}
-            />
+            <>
+              <Grid
+                items={items}
+                filtered={isFilterActive(filter)}
+                hiddenCount={total != null && shown != null && total > shown ? total - shown : null}
+                onContext={photoMenu.open}
+                onOpen={(id) => {
+                  useUi.getState().setActive(id)
+                  ctrl.setView('loupe')
+                }}
+                onToggleStack={(id) => {
+                  const ui = useUi.getState()
+                  ui.setStacks(
+                    ui.expandAll ? { expandAll: false, expanded: new Set() } : { expandAll: false, expanded: toggleInSet(ui.expandedStacks, id) },
+                  )
+                }}
+                onToggleScene={(id) => {
+                  const ui = useUi.getState()
+                  ui.setCollapsedScenes(toggleInSet(ui.collapsedScenes, id))
+                }}
+              />
+              {selection.ids.size >= 2 && (
+                <div
+                  className="anim-pop absolute bottom-4 left-1/2 z-(--z-sticky) flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-elevated/95 px-3 py-1.5 shadow-[var(--shadow)] backdrop-blur-md"
+                  role="toolbar"
+                  aria-label={t('filter.batchSelected', { n: selection.ids.size })}
+                  data-testid="batch-toolbar"
+                >
+                  <span className="tnum mr-1 text-xs font-medium text-fg">{t('filter.batchSelected', { n: selection.ids.size })}</span>
+                  <button type="button" className="btn !h-7 px-2 text-xs" onClick={() => ctrl.setFlag(1)}>
+                    <Flag size={13} className="text-success" />
+                    {t('flag.picked')}
+                  </button>
+                  <button type="button" className="btn !h-7 px-2 text-xs" onClick={() => ctrl.setFlag(-1)}>
+                    <XCircle size={13} className="text-danger" />
+                    {t('flag.rejected')}
+                  </button>
+                  <button type="button" className="btn !h-7 px-2 text-xs" onClick={() => ctrl.setView('compare')}>
+                    <Columns2 size={13} />
+                    {t('view.compare')}
+                  </button>
+                  <button type="button" className="btn btn-primary !h-7 px-2 text-xs" onClick={() => useUi.getState().setExportOpen(true)}>
+                    <Download size={13} />
+                    {t('top.export')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon !h-7 !w-7"
+                    aria-label={t('filter.batchClear')}
+                    title={t('filter.batchClear')}
+                    onClick={() => useUi.getState().setSelection({ ids: new Set(), anchorId: null })}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
+            </>
           ) : view === 'loupe' && isMobile ? (
             cullMode === 'quick' ? (
               <QuickCull key={sessionId} photos={photos} onBack={() => useUi.getState().setCullMode('single')} />

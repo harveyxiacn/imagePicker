@@ -134,6 +134,9 @@ export function Edit() {
             <Columns2 size={14} />
             <span className="hidden md:inline">{t('edit.split')}</span>
           </button>
+          <button className="btn" aria-pressed={compare === 'side'} onClick={actions.toggleSide} data-testid="compare-side" title={t('edit.sideBySide')}>
+            <span className="hidden md:inline">{t('edit.sideBySide')}</span>
+          </button>
           <button className="btn" aria-pressed={compare === 'original'} onClick={actions.toggleOriginal} data-testid="compare-toggle" title={`${t('edit.toggleOriginal')} (\\)`}>
             <Eclipse size={14} />
             <span className="hidden md:inline">{t('edit.toggleOriginal')}</span>

@@ -130,16 +130,24 @@ def fill_cluster(
     outf = out.astype(np.float32)
     origf = crop.astype(np.float32)
     if ring.sum() > 100:
+        # Perceptual CIE Lab colour matching from the ring around the hole so luminance and
+        # chroma offsets are adjusted independently without introducing hue shifts across edges.
+        orig_lab = cv2.cvtColor(crop, cv2.COLOR_RGB2LAB).astype(np.float32)
+        out_lab = cv2.cvtColor(
+            np.clip(np.rint(outf), 0, 255).astype(np.uint8), cv2.COLOR_RGB2LAB
+        ).astype(np.float32)
         wring = ring.astype(np.float32)
         sig = max(3.0, 0.08 * Ssq)
         den = cv2.GaussianBlur(wring, (0, 0), sig)
-        corr = np.zeros_like(outf)
+        weight = np.clip(den * 6.0, 0, 1)
+        limits = (18.0, 12.0, 12.0)
         for c in range(3):
-            r = np.where(ring, origf[..., c] - outf[..., c], 0.0).astype(np.float32)
-            corr[..., c] = np.clip(
-                cv2.GaussianBlur(r, (0, 0), sig) / np.maximum(den, 1e-4), -24, 24
+            r = np.where(ring, orig_lab[..., c] - out_lab[..., c], 0.0).astype(np.float32)
+            corr = np.clip(
+                cv2.GaussianBlur(r, (0, 0), sig) / np.maximum(den, 1e-4), -limits[c], limits[c]
             )
-        outf = outf + corr * np.clip(den * 6.0, 0, 1)[..., None]
+            out_lab[..., c] = np.clip(out_lab[..., c] + corr * weight, 0, 255)
+        outf = cv2.cvtColor(np.rint(out_lab).astype(np.uint8), cv2.COLOR_LAB2RGB).astype(np.float32)
 
     # film grain of the surroundings
     if grain and ring.sum() > 100:
