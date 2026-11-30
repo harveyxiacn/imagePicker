@@ -817,10 +817,7 @@ pub async fn fallback(State(st): State<AppState>, req: Request) -> Response {
             let svc = ServeDir::new(dir).fallback(ServeFile::new(index));
             match svc.oneshot(req).await {
                 Ok(resp) => resp.into_response(),
-                Err(e) => {
-                    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string())
-                        .into_response()
-                }
+                Err(e) => match e {},
             }
         }
         None => ApiError::not_found("no web UI is configured (use --web-dir)").into_response(),
