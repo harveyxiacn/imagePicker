@@ -1,5 +1,5 @@
 // imagePicker render pipeline (GPU). Line-for-line port of crates/ip-render/src/cpu.rs;
-// op record layout (REC = 64 floats) is defined in src/prep.rs (module `r`).
+// op record layout (REC = 80 floats) is defined in src/prep.rs (module `r`).
 
 struct Params {
     row0: vec4<u32>,   // src_w, src_h, out_w, out_h   (grid dimensions)
@@ -26,7 +26,6 @@ struct Params {
 
 const CURVE_BASE: u32 = 256u;
 const CURVE_N: u32 = 1024u;
-const HAZE_A: f32 = 0.92;
 const SKIN_HUE: f32 = 55.0;
 const MID_PV: f32 = 0.4614;
 const PI: f32 = 3.14159265358979;
@@ -468,14 +467,15 @@ fn adjust(k: u32, rgb_in: vec3<f32>, lay: vec4<f32>) -> vec3<f32> {
         c = c * g;
     }
     if has(k, 64u) {
+        let a = clamp(R(k, 67u), 0.75, 0.98);
         let w = R(k, 22u);
         if w > 0.0 {
-            let t = clamp(1.0 - w * lay.z / HAZE_A, 0.25, 1.0);
-            c = (c - vec3<f32>(HAZE_A)) / t + vec3<f32>(HAZE_A);
+            let t = clamp(1.0 - w * lay.z / a, 0.25, 1.0);
+            c = (c - vec3<f32>(a)) / t + vec3<f32>(a);
         }
         let s = R(k, 23u);
         if s > 0.0 {
-            c = c * (1.0 - s) + vec3<f32>(HAZE_A * s);
+            c = c * (1.0 - s) + vec3<f32>(a * s);
         }
         c = max(c, vec3<f32>(0.0));
     }

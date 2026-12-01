@@ -44,7 +44,7 @@ from ..imgio import Box
 from ..masks.filters import smoothstep
 from ..masks.nets import CLS_FACE_SKIN, CLS_HAIR
 from . import align
-from .blend import boundary_ring, seam_metrics
+from .blend import boundary_ring, multiband_blend, pyramid_levels, seam_metrics
 from .compose import Components, guarded
 from .region import _ell, _keep_component, oval_of
 
@@ -325,42 +325,70 @@ def hair_compose_arrays(
         if base.shape != t_crop.shape:
             base = cv2.resize(base, (cw, ch), interpolation=cv2.INTER_LINEAR)
 
-    # ---- 6. soft matte
+    # ---- 6. soft matte + Laplacian multi-band hairline / seam blending
     sig = max(1.0, 0.012 * fw)
     # hair edge from the donor's own probability (a soft matte), sharpened a little
     a_hair = smoothstep(probs_d[..., CLS_HAIR] * valid, 0.25, 0.75).astype(np.float32)
     a_hair = np.maximum(a_hair * cv2.dilate(hair_d, _ell(0.02 * fw)), forehead * hair_t)
     a_hair = cv2.GaussianBlur(a_hair, (0, 0), max(0.6, 0.3 * sig))
-    src = (d_cm.astype(np.float32) * a_hair[..., None]) + base.astype(np.float32) * (
-        1 - a_hair[..., None]
+    prot_fade = 1.0 - _soft_outside(prot, 2.5 * sig)
+    a_hair_mb = a_hair * prot_fade
+    a_hair_mb[prot > 0] = 0.0
+    levels = min(3, pyramid_levels(fw, shape))
+    src_matte = d_cm.astype(np.float32) * a_hair[..., None] + base.astype(np.float32) * (
+        1.0 - a_hair[..., None]
     )
+    src_mb = multiband_blend(base, d_cm, a_hair_mb, levels).astype(np.float32)
+    # Apply multi-band blending across the hairline/skin boundary and filled regions,
+    # keeping crisp alpha matting along outer silhouette edges to prevent backdrop halos.
+    seam_zone = cv2.dilate(oval_t, _ell(0.06 * fw)) > 0
+    if fill_m.any():
+        seam_zone |= cv2.dilate(fill_m, _ell(0.04 * fw)) > 0
+    w_mb = cv2.GaussianBlur(seam_zone.astype(np.float32), (0, 0), max(1.5, 0.03 * fw))
+    src = src_matte * (1.0 - w_mb[..., None]) + src_mb * w_mb[..., None]
     src_u8 = np.clip(np.rint(src), 0, 255).astype(np.uint8)
+
     support = (paste | fill_m).astype(np.uint8)
     support = cv2.dilate(support, _ell(round(1.5 * sig)))
     alpha = cv2.GaussianBlur(support.astype(np.float32), (0, 0), sig)
     alpha = np.clip(alpha * 1.05, 0, 1)
-    alpha *= 1.0 - _soft_outside(prot, 2.5 * sig)
+    alpha *= prot_fade
     alpha[prot > 0] = 0.0
 
-    comp_img = np.clip(
-        np.rint(t_crop * (1 - alpha[..., None]) + src_u8 * alpha[..., None]), 0, 255
-    ).astype(np.uint8)
+    comp_mb = multiband_blend(t_crop, src_u8, alpha, min(2, levels))
+    gate = np.clip(alpha * 25.0, 0.0, 1.0)
+    tf32 = t_crop.astype(np.float32)
+    comp_f = tf32 * (1.0 - gate[..., None]) + comp_mb.astype(np.float32) * gate[..., None]
+    comp_img = np.clip(np.rint(comp_f), 0, 255).astype(np.uint8)
 
     # ---- the layer covers only what it changes. Patches are composited in kind order, the hair
     # last (`PatchKind::layer_order`), and every patch is computed from the original photo: where
     # the hair transfer leaves the pixels alone, a sweat-cleanup / denoise layer below must show.
     # So the patch alpha is the effective weight of the new pixels, w = alpha x max(hair matte,
-    # fill), and the patch colour P solves t (1 - w) + P w = the composite above.
+    # fill) widened where multi-band blending alters transition pixels, and the patch colour P
+    # solves t (1 - w) + P w = the composite above.
     changed = (np.abs(base.astype(np.int16) - t_crop).max(axis=2) > 0).astype(np.uint8)
     fill_w = np.maximum(
         changed.astype(np.float32),
         cv2.GaussianBlur(cv2.dilate(changed, _ell(1)).astype(np.float32), (0, 0), 1.0),
     )
     w_eff = alpha * np.clip(np.maximum(a_hair, fill_w), 0.0, 1.0)
-    w_eff[w_eff < 0.02] = 0.0
-    tf32 = t_crop.astype(np.float32)
-    lift = alpha / np.maximum(w_eff, 1e-6)
-    patch_rgb = np.where((w_eff > 0)[..., None], tf32 + (src - tf32) * lift[..., None], tf32)
+    diff = comp_f - tf32
+    w_min = np.max(
+        np.where(
+            diff >= 0.0,
+            diff / np.maximum(255.0 - tf32, 1.0),
+            -diff / np.maximum(tf32, 1.0),
+        ),
+        axis=2,
+    )
+    w_eff = np.maximum(w_eff, np.clip(w_min * 1.05, 0.0, 1.0))
+    w_eff[alpha <= 0.0] = 0.0
+    minor = np.abs(comp_img.astype(np.int16) - t_crop).max(axis=2) <= 1
+    w_eff[(w_eff < 0.02) & minor] = 0.0
+    patch_rgb = np.where(
+        (w_eff > 0)[..., None], tf32 + diff / np.maximum(w_eff, 1e-6)[..., None], tf32
+    )
     patch_rgb = np.clip(np.rint(patch_rgb), 0, 255).astype(np.uint8)
 
     # ---- 7. quality

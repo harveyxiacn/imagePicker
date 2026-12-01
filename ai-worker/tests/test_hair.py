@@ -425,3 +425,24 @@ def test_donor_cropped_by_the_frame_edge():
     assert not hm.donor_cropped(pts, 1000, 900)
     assert hm.donor_cropped(pts, 640, 900)  # right side cut
     assert hm.donor_cropped(landmarks_for(face_box(500, 200, 200)), 1000, 900)  # top cut
+
+
+def test_hair_transfer_multiband_hairline_smooths_forehead_lighting_mismatch(pair):
+    """Multi-band blending keeps the forehead/hairline transition smooth even with tone shifts."""
+    target, donor, _, _ = pair
+    # Warm the donor slightly so forehead skin and hairline lighting differ from target
+    warm_donor = donor.astype(np.float32)
+    warm_donor[..., 0] = np.clip(warm_donor[..., 0] + 18.0, 0, 255)
+    warm_donor[..., 2] = np.clip(warm_donor[..., 2] - 10.0, 0, 255)
+    out = hm.hair_compose_arrays(
+        target,
+        warm_donor.astype(np.uint8),
+        face_box(*T_C, T_FW),
+        face_box(*D_C, D_FW),
+        comps(),
+    )
+    assert out.patch is not None, out.reason
+    assert out.debug["seam_grad"] < hm.WARN_SEAM_GRAD
+    comp = paste(target, out)
+    x0, y0, x1, y1 = out.debug["crop"]
+    assert np.abs(comp[y0:y1, x0:x1].astype(int) - out.debug["composite"]).max() <= 2

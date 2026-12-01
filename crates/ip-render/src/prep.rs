@@ -2,7 +2,7 @@
 //! curve tables, mask planes, LUTs). Both the CPU and the GPU renderer consume a `Plan`,
 //! which is what keeps the two in step.
 
-use crate::color::{enc_guide, wb_matrix};
+use crate::color::{dec_lut, enc_guide, lum, wb_matrix};
 use crate::geom::{self, Geo};
 use crate::portrait::{self, WarpField};
 use crate::*;
@@ -41,6 +41,8 @@ pub mod r {
     /// Dodge / burn amounts.
     pub const DODGE: usize = 65;
     pub const BURN: usize = 66;
+    /// Dynamically estimated atmospheric light for dehaze, clamped to [0.75, 0.98].
+    pub const DEHAZE_A: usize = 67;
 
     /// Range mask: `MR` holds the kind, `MR+1..` the params.
     /// Multiplied into the mask weight, so it composes with every mask kind.
@@ -364,8 +366,70 @@ fn needs_layers(flags: u32) -> bool {
     flags & (r::F_HS | r::F_CLARITY | r::F_DEHAZE | r::F_TEXTURE) != 0
 }
 
+const DEFAULT_HAZE_A: f32 = 0.92;
+
+/// Estimate global atmospheric light `A` in linear RGB from the source image using the
+/// brightest pixels in a 3x3 dark channel over a downsampled grid, clamped to `[0.75, 0.98]`.
+pub(crate) fn estimate_haze_a(src: &RgbImage) -> f32 {
+    if src.width == 0 || src.height == 0 || src.data.len() < (src.width * src.height * 3) as usize {
+        return DEFAULT_HAZE_A;
+    }
+    const MAX_EDGE: u32 = 96;
+    let long = src.width.max(src.height);
+    let (gw, gh) = if long <= MAX_EDGE {
+        (src.width as usize, src.height as usize)
+    } else {
+        let s = MAX_EDGE as f64 / long as f64;
+        (
+            ((src.width as f64 * s).round() as usize).max(1),
+            ((src.height as f64 * s).round() as usize).max(1),
+        )
+    };
+    let n = gw * gh;
+    let lut = dec_lut();
+    let mut minc = Vec::with_capacity(n);
+    let mut lums = Vec::with_capacity(n);
+    for gy in 0..gh {
+        let y = (((gy as f64 + 0.5) / gh as f64) * src.height as f64) as usize;
+        let y = y.min(src.height as usize - 1);
+        for gx in 0..gw {
+            let x = (((gx as f64 + 0.5) / gw as f64) * src.width as f64) as usize;
+            let x = x.min(src.width as usize - 1);
+            let i = (y * src.width as usize + x) * 3;
+            let rgb = [
+                lut[src.data[i] as usize],
+                lut[src.data[i + 1] as usize],
+                lut[src.data[i + 2] as usize],
+            ];
+            minc.push(rgb[0].min(rgb[1]).min(rgb[2]));
+            lums.push(lum(rgb));
+        }
+    }
+    let mut dark = vec![0.0f32; n];
+    for y in 0..gh {
+        let y0 = y.saturating_sub(1);
+        let y1 = (y + 1).min(gh - 1);
+        for x in 0..gw {
+            let x0 = x.saturating_sub(1);
+            let x1 = (x + 1).min(gw - 1);
+            let mut m = f32::MAX;
+            for yy in y0..=y1 {
+                for xx in x0..=x1 {
+                    m = m.min(minc[yy * gw + xx]);
+                }
+            }
+            dark[y * gw + x] = m;
+        }
+    }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| dark[b].total_cmp(&dark[a]));
+    let top = ((n as f32 * 0.005).ceil() as usize).max(4).min(n);
+    let mean_lum: f32 = order[..top].iter().map(|&i| lums[i]).sum::<f32>() / top as f32;
+    mean_lum.clamp(0.75, 0.98)
+}
+
 /// Build the op record for an Adjust (kind/mask fields left for the caller).
-fn adjust_record(a: &Adjust, curves: &mut Vec<f32>) -> [f32; REC] {
+fn adjust_record(a: &Adjust, haze_a: f32, curves: &mut Vec<f32>) -> [f32; REC] {
     let mut rec = [0.0f32; REC];
     let flags = adjust_flags(a);
     rec[r::FLAGS] = flags as f32;
@@ -390,6 +454,7 @@ fn adjust_record(a: &Adjust, curves: &mut Vec<f32>) -> [f32; REC] {
     let d = a.dehaze.clamp(-100.0, 100.0) / 100.0;
     rec[r::DEHAZE_W] = d.max(0.0) * 0.8;
     rec[r::DEHAZE_S] = (-d).max(0.0) * 0.3;
+    rec[r::DEHAZE_A] = haze_a.clamp(0.75, 0.98);
     rec[r::VIBRANCE] = a.vibrance.clamp(-100.0, 100.0) / 100.0;
     rec[r::SAT] = a.saturation.clamp(-100.0, 100.0) / 100.0;
     rec[r::TEXTURE] = a.texture.clamp(-100.0, 100.0) / 100.0 * 0.9;
@@ -712,13 +777,25 @@ pub fn build(req: &RenderRequest<'_>) -> Result<Plan> {
         }
     }
 
+    let mut haze_a: Option<f32> = None;
+    let mut get_haze_a = |a: &Adjust| -> f32 {
+        // Dynamic dark-channel atmospheric light estimation applies when removing haze
+        // (`dehaze > 0`); adding synthetic mist (`dehaze < 0`) blends toward neutral mist.
+        if a.dehaze > 0.0 {
+            *haze_a.get_or_insert_with(|| estimate_haze_a(src))
+        } else {
+            DEFAULT_HAZE_A
+        }
+    };
+
     for op in &req.stack.ops {
         match op {
             Op::Global(a) => {
                 if is_neutral(a) {
                     continue;
                 }
-                let mut rec = adjust_record(a, &mut plan.curves);
+                let ha = get_haze_a(a);
+                let mut rec = adjust_record(a, ha, &mut plan.curves);
                 rec[r::KIND] = r::KIND_GLOBAL;
                 push_op(&mut plan, rec, &mut layer_count);
             }
@@ -726,7 +803,8 @@ pub fn build(req: &RenderRequest<'_>) -> Result<Plan> {
                 if is_neutral(&l.adjust) || l.amount <= 0.0 {
                     continue;
                 }
-                let mut rec = adjust_record(&l.adjust, &mut plan.curves);
+                let ha = get_haze_a(&l.adjust);
+                let mut rec = adjust_record(&l.adjust, ha, &mut plan.curves);
                 rec[r::AMOUNT] = l.amount.clamp(0.0, 1.0);
                 rec[r::INVERT] = if l.invert { 1.0 } else { 0.0 };
                 if let Some(range) = &l.range {
@@ -998,4 +1076,57 @@ fn beauty_record(
     rec[r::B_TEETH] = teeth;
     rec[r::B_DARK] = dark;
     Some(rec)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn solid_rgb(w: u32, h: u32, px: [u8; 3]) -> RgbImage {
+        RgbImage {
+            width: w,
+            height: h,
+            data: px.into_iter().cycle().take((w * h * 3) as usize).collect(),
+        }
+    }
+
+    #[test]
+    fn estimate_haze_a_clamps_dark_and_bright_images() {
+        let dark = solid_rgb(64, 64, [20, 20, 20]);
+        assert!((estimate_haze_a(&dark) - 0.75).abs() < 1e-6);
+
+        let overexposed = solid_rgb(64, 64, [255, 255, 255]);
+        assert!((estimate_haze_a(&overexposed) - 0.98).abs() < 1e-6);
+    }
+
+    #[test]
+    fn estimate_haze_a_tracks_bright_haze_patch_and_populates_plan() {
+        // Dark scene with a hazy bright region (sRGB 232 -> linear ~0.808).
+        let mut img = solid_rgb(128, 128, [35, 40, 45]);
+        for y in 10..50usize {
+            for x in 10..70usize {
+                let i = (y * 128 + x) * 3;
+                img.data[i..i + 3].copy_from_slice(&[232, 232, 232]);
+            }
+        }
+        let est = estimate_haze_a(&img);
+        assert!(est > 0.78 && est < 0.84, "unexpected haze A: {est}");
+
+        let req = RenderRequest {
+            source: &img,
+            stack: &EditStack {
+                version: 1,
+                ops: vec![Op::Global(Adjust {
+                    dehaze: 40.0,
+                    ..Default::default()
+                })],
+            },
+            masks: &NoAssets,
+            luts: &NoAssets,
+            max_long_edge: None,
+        };
+        let plan = build(&req).expect("plan");
+        assert_eq!(plan.ops.len(), 1);
+        assert!((plan.ops[0][r::DEHAZE_A] - est).abs() < 1e-6);
+    }
 }

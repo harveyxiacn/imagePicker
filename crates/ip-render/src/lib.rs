@@ -872,6 +872,7 @@ pub fn parse_preset_source(source: &str) -> Option<(String, f32)> {
     adapt::parse_preset_source(source)
 }
 
+pub mod color_match;
 pub mod crop_assist;
 mod imp;
 

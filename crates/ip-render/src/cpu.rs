@@ -8,7 +8,6 @@ use crate::geom::{self, Geo};
 use crate::prep::{self, r, Plan, CURVE_N, HSL_CENTERS};
 use crate::*;
 
-const HAZE_A: f32 = 0.92;
 const SKIN_HUE: f32 = 55.0;
 const MID_PV: f32 = 0.4614; // sRGB-encoded 18 % grey
 /// Relative fine-band amplitude at which *texture* bites hardest (see `adjust`).
@@ -150,21 +149,18 @@ fn adjust(rec: &[f32; prep::REC], rgb_in: [f32; 3], lay: [f32; 4], curves: &[f32
         c = [c[0] * g, c[1] * g, c[2] * g];
     }
     if flag(rec, r::F_DEHAZE) {
+        let a = rec[r::DEHAZE_A].clamp(0.75, 0.98);
         let w = rec[r::DEHAZE_W];
         if w > 0.0 {
-            let t = (1.0 - w * lay[2] / HAZE_A).clamp(0.25, 1.0);
-            c = [
-                (c[0] - HAZE_A) / t + HAZE_A,
-                (c[1] - HAZE_A) / t + HAZE_A,
-                (c[2] - HAZE_A) / t + HAZE_A,
-            ];
+            let t = (1.0 - w * lay[2] / a).clamp(0.25, 1.0);
+            c = [(c[0] - a) / t + a, (c[1] - a) / t + a, (c[2] - a) / t + a];
         }
         let s = rec[r::DEHAZE_S];
         if s > 0.0 {
             c = [
-                c[0] * (1.0 - s) + HAZE_A * s,
-                c[1] * (1.0 - s) + HAZE_A * s,
-                c[2] * (1.0 - s) + HAZE_A * s,
+                c[0] * (1.0 - s) + a * s,
+                c[1] * (1.0 - s) + a * s,
+                c[2] * (1.0 - s) + a * s,
             ];
         }
         c = [c[0].max(0.0), c[1].max(0.0), c[2].max(0.0)];

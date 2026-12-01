@@ -942,3 +942,29 @@ fn gpu_tiling_matches_untiled_semantics() {
     let (m, x) = parity_case(gpu.as_ref(), &img, &st, &NoAssets, None, "1.6MP");
     assert!(m < 1.0 && x < 3.0, "{m} {x}");
 }
+
+#[test]
+fn gpu_cpu_parity_dynamic_dehaze_across_luminance_regimes() {
+    let Some(gpu) = strict_gpu_or_skip("gpu_cpu_parity_dynamic_dehaze") else {
+        return;
+    };
+    let dark_hazy = tint(&scene(200, 150, 4), [0.35, 0.35, 0.35]);
+    let mut bright_hazy = gradient(200, 150);
+    for v in bright_hazy.data.iter_mut() {
+        *v = 135 + (*v as f32 * 0.45) as u8;
+    }
+    for (name, img) in [("dark_hazy", &dark_hazy), ("bright_hazy", &bright_hazy)] {
+        for d in [65.0, -50.0] {
+            let st = adj(|a| a.dehaze = d);
+            let (m, x) = parity_case(
+                gpu.as_ref(),
+                img,
+                &st,
+                &NoAssets,
+                None,
+                &format!("{name}:{d}"),
+            );
+            assert!(m < 1.0 && x < 3.0, "{name} dehaze={d}: mean {m}, max {x}");
+        }
+    }
+}
