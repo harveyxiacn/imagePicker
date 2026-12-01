@@ -8,6 +8,15 @@ Conventional Commits by git-cliff (`cliff.toml`); do not edit by hand.
 
 ### Features
 
+- **edit:** Live RGB/luma histogram, highlight/shadow clipping warnings, side-by-side before/after compare, and categorised editing tabs
+- **edit:** Reference image style transfer (Style DNA) to match tone and colour grading from a reference photo
+- **people:** Suggested merge candidates for similar face clusters with one-click merge or dismiss
+- **curation:** AI Best-of Storyline curation across events, scenes, and people with diversity selection
+- **assistant:** Photography review coach generating session-level feedback on exposure, sharpness, composition, and keeper rate
+- **core:** Pure-Rust social sharing privacy face redaction module (`privacy_blur`: adaptive feathered elliptical Gaussian blur and mosaic pixelation)
+- **mobile:** Mobile UX enhancements including quick search entry and improved narrow-screen workflows
+- **ai:** Search tail-noise filtering and smiling-squint decoupling to reduce false closed-eye flags on broad smiles
+- **ai:** Feathered tile blending for upscaling, Lab colour matching for inpaint/object removal, and multi-band blending for same-person hair transfer
 - **imaging:** Scan, EXIF/RAW/CR3/RAF metadata, DCT-scaled and DC-only JPEG thumbnails ([b0c047f](https://github.com/harveyxiacn/imagePicker/commit/b0c047fbb8f3031dc9869ce2bce9a2e2bf5637bc))
 - **imaging:** Bench_thumbs example with synthetic 24MP corpus ([573071c](https://github.com/harveyxiacn/imagePicker/commit/573071cda6c11c7ae4cff1e89371eefafcecf33f))
 - **core:** Catalog, import pipeline, thumbnail scheduler, export and event bus ([0919ece](https://github.com/harveyxiacn/imagePicker/commit/0919ece024a6176fc02458cce225f815ecaf7f8c))
@@ -119,6 +128,7 @@ Conventional Commits by git-cliff (`cliff.toml`); do not edit by hand.
 
 ### Documentation
 
+- Upgraded GitHub community templates (bilingual bug report & feature request forms, template config, PR checklist) and synced `README.md` / `docs/10-路线图.md`
 - Initial design documents and project plan ([0bcd827](https://github.com/harveyxiacn/imagePicker/commit/0bcd82758429c854528646f1b2704e5608f7c4b7))
 - Face-based filtering design, face-data privacy, catalog backup, decoding stack and consistency fixes ([23dc250](https://github.com/harveyxiacn/imagePicker/commit/23dc25006b4041978a0b7d45dcf74a52d5a0a84e))
 - M2 API contract (analysis, groups, faces, people) ([1e7afe1](https://github.com/harveyxiacn/imagePicker/commit/1e7afe1cad7df2fb358dc2d42f27cb1938587be6))

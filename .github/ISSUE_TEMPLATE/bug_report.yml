@@ -1,20 +1,75 @@
 name: Bug report / 问题反馈
-description: Something does not work as expected
-labels: ["type/bug"]
+description: Report a crash, incorrect behaviour, or UI glitch / 反馈崩溃、功能异常或界面问题
+title: "[Bug]: "
+labels: ["type/bug", "triage"]
 body:
-  - type: textarea
+  - type: markdown
     attributes:
-      label: What happened / 现象
+      value: |
+        感谢反馈！请尽量补充复现步骤与环境信息，这能帮助维护者更快定位问题。
+        Thanks for reporting! Clear reproduction steps and environment details help us fix issues faster.
+        > 提示：可在应用内「设置 → 诊断」导出诊断包；上传日志或截图前请留意遮蔽个人隐私信息。
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Run mode / 运行方式
+      options:
+        - Desktop app (Tauri) / 桌面应用
+        - WebUI (browser + local server) / 浏览器 WebUI
+        - CLI (imagepicker) / 命令行
+        - Android (experimental) / 安卓版（实验）
     validations:
       required: true
+
+  - type: input
+    id: version_os
+    attributes:
+      label: Version, OS & Hardware / 版本、系统与硬件
+      description: App version (or commit hash), OS version, CPU/GPU, and hardware tier (T0–T3)
+      placeholder: "v0.1.0, Windows 11, RTX 4070 (T2)"
+    validations:
+      required: true
+
   - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened / 问题现象
+      description: Describe what went wrong. Screenshots or screen recordings are welcome.
+      placeholder: "点击「一键分析」后进度停在 40%，界面提示 worker timeout……"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
     attributes:
       label: Steps to reproduce / 复现步骤
-  - type: input
-    attributes:
-      label: Version & OS / 版本与系统
-      placeholder: "v0.1.0, Windows 11, RTX 4090"
+      placeholder: |
+        1. 导入包含 XX 张 RAW/JPEG 的文件夹
+        2. 切换到「编辑」页并打开 ……
+        3. 观察到 ……
+    validations:
+      required: true
+
   - type: textarea
+    id: expected
     attributes:
-      label: Logs / 日志
+      label: Expected behaviour / 预期行为
+      placeholder: "预期应当 ……"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or diagnostics / 日志与诊断信息
+      description: Paste relevant console / server / ai-worker logs (sensitive paths can be redacted).
       render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist / 提交前确认
+      options:
+        - label: I searched existing issues to avoid duplicates / 我已搜索现有 Issue，确认未重复提交
+          required: true
+        - label: I removed personal photos or secrets from logs / 我已确认日志与截图中不包含敏感隐私或密钥
+          required: true

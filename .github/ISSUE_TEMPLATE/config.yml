@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: User Guide (中文 / English)
+    url: https://github.com/harveyxiacn/imagePicker/blob/main/docs/user-guide/README.md
+    about: Read installation, shortcuts, privacy settings, and troubleshooting guides / 查看安装、快捷键、隐私设置与常见问题。
+  - name: Roadmap / 路线图
+    url: https://github.com/harveyxiacn/imagePicker/blob/main/docs/10-%E8%B7%AF%E7%BA%BF%E5%9B%BE.md
+    about: Check what is in progress and planned for 1.x / 查看正在推进与后续规划的功能。
+  - name: Security Policy / 安全漏洞上报
+    url: https://github.com/harveyxiacn/imagePicker/blob/main/SECURITY.md
+    about: Please report security vulnerabilities privately instead of opening a public issue / 安全漏洞请按安全策略私密上报。

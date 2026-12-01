@@ -1,12 +1,57 @@
 name: Feature request / 功能建议
-description: Suggest an idea
+description: Propose a new feature or workflow improvement / 提出新功能或体验改进建议
+title: "[Feature]: "
 labels: ["type/feature"]
 body:
-  - type: textarea
+  - type: markdown
     attributes:
-      label: Problem / 想解决的问题
+      value: |
+        欢迎提出改进建议！提交前可先查看 [路线图 / Roadmap](https://github.com/harveyxiacn/imagePicker/blob/main/docs/10-%E8%B7%AF%E7%BA%BF%E5%9B%BE.md) 了解已有规划。
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / 涉及模块
+      options:
+        - Import, Grid & Culling / 导入、网格与挑片
+        - AI Analysis & Scoring / 智能分析与评分
+        - People & Best Take / 人物与最佳表情
+        - Editing, Style DNA & Retouch / 编辑、风格迁移与人像美化
+        - Repair & Hair Transfer / 消除修复与换发型
+        - Export, Story & Privacy Sharing / 导出、精选故事线与隐私脱敏
+        - Mobile & LAN WebUI / 移动端与局域网
+        - AI Assistant & Photo Coach / AI 助手与摄影复盘教练
+        - Other / 其他
     validations:
       required: true
+
   - type: textarea
+    id: problem
     attributes:
-      label: Proposal / 建议方案
+      label: Problem & use case / 使用场景与痛点
+      description: What workflow is frustrating or missing today?
+      placeholder: "旅行归来挑出 50 张照片发朋友圈时，希望可以……"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution / 期望方案
+      description: Describe how you envision the feature working (local-first & privacy-friendly preferred).
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered / 备选方案或参考产品
+      description: Optional — how do other tools (Lightroom, darktable, etc.) handle this?
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Participation / 参与意愿
+      options:
+        - label: I would like to help implement or test this feature / 我愿意参与实现或测试该功能
+          required: false
