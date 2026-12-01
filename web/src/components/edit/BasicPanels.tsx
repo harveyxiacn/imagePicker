@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2, Mountain, RotateCcw, Sparkles, User, Wand2, X } from 'lucide-react'
+import { Loader2, Mountain, Palette, RotateCcw, Sparkles, User, Wand2, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useParams } from 'react-router-dom'
 import type { AdjustKey, AutoMode } from '@/api/types'
 import { undo } from '@/lib/actions'
 import { ADJUST_NUMERIC_KEYS } from '@/api/types'
@@ -10,6 +11,7 @@ import { getAdjust, getSharpen, setGlobalField, setSharpen, updateGlobal } from 
 import { useEdit } from '@/stores/edit'
 import { EditSuggest } from '../assistant/EditSuggest'
 import { AdjustSliders } from './AdjustSliders'
+import { MatchRefDialog } from './MatchRefDialog'
 import { Section } from './Section'
 import { Slider } from './Slider'
 
@@ -23,7 +25,10 @@ const AUTO_MODES: { mode: AutoMode; icon: typeof Wand2 }[] = [
 export function AiPanel() {
   const { t } = useTranslation()
   const qc = useQueryClient()
+  const { sessionId } = useParams()
+  const photoId = useEdit((s) => s.photoId)
   const [busy, setBusy] = useState<AutoMode | null>(null)
+  const [matchRefOpen, setMatchRefOpen] = useState(false)
   const applied = useEdit((s) => s.autoApplied)
   const setApplied = useEdit((s) => s.setAutoApplied)
 
@@ -36,6 +41,8 @@ export function AiPanel() {
     }
   }
 
+  const parsedSessionId = Number(sessionId)
+
   return (
     <Section id="ai" ai icon={<Sparkles size={13} />} title={t('edit.ai')}>
       <div className="flex flex-wrap gap-1.5" data-testid="ai-buttons">
@@ -45,8 +52,21 @@ export function AiPanel() {
             {t(`edit.auto_${mode}`)}
           </button>
         ))}
+        <button
+          type="button"
+          className="btn btn-ai"
+          disabled={busy !== null || photoId === null || !Number.isFinite(parsedSessionId)}
+          onClick={() => setMatchRefOpen(true)}
+          data-testid="match-ref-btn"
+        >
+          <Palette size={13} />
+          {t('edit.matchRefBtn')}
+        </button>
         <EditSuggest />
       </div>
+      {matchRefOpen && photoId !== null && Number.isFinite(parsedSessionId) && (
+        <MatchRefDialog open={matchRefOpen} onOpenChange={setMatchRefOpen} sessionId={parsedSessionId} photoId={photoId} />
+      )}
       {applied && (
         <div key={applied.nonce} className="anim-pop mt-2 rounded-card border border-ai/40 bg-ai/10 p-2" data-testid="auto-applied">
           <div className="mb-1.5 flex items-center gap-1 text-xs text-ai">

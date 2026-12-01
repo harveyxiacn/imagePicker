@@ -295,6 +295,35 @@ export const editHandlers = [
     return HttpResponse.json({ id, name })
   }),
 
+  http.post('/api/photos/:id/edits/match-reference', async ({ params, request }) => {
+    await delay(80 + Math.random() * 80)
+    const p = findPhoto(Number(params.id))
+    if (!p) return err(404, 'not_found', 'photo not found')
+    const body = (await request.json()) as { reference_photo_id?: number; strength?: number }
+    if (!body?.reference_photo_id) return err(400, 'bad_request', 'reference_photo_id required')
+    const ref = findPhoto(body.reference_photo_id)
+    if (!ref) return err(404, 'not_found', 'reference photo not found')
+    const strength = Math.max(0, Math.min(1, body.strength ?? 1))
+    const h = hashString(`${p.id}->${ref.id}`)
+    const r = (k: number) => ((h >> (k * 3)) & 7) / 7
+    const scale = (v: number, digits = 0) => {
+      const m = 10 ** digits
+      return Math.round(v * strength * m) / m
+    }
+    const adjust: Adjust = {
+      exposure: scale((r(0) - 0.4) * 0.9, 2),
+      contrast: scale((r(1) - 0.35) * 28),
+      highlights: scale(-(8 + r(2) * 24)),
+      shadows: scale(8 + r(3) * 22),
+      temp: scale((r(4) - 0.45) * 900),
+      tint: scale((r(5) - 0.5) * 18),
+      vibrance: scale((r(6) - 0.3) * 26),
+      saturation: scale((r(7) - 0.5) * 16),
+      source: 'match_reference',
+    }
+    return HttpResponse.json({ adjust })
+  }),
+
   http.get('/api/masks/:id', async ({ params, request }) => {
     await delay(60 + Math.random() * 60)
     const p = findPhoto(Number(params.id))

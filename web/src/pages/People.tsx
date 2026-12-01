@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronLeft, Download, Eye, EyeOff, LayoutGrid, Loader2, Merge, Pencil, ScanFace, Star, Trophy, Users } from 'lucide-react'
+import { Check, ChevronLeft, Download, Eye, EyeOff, LayoutGrid, Loader2, Merge, Pencil, ScanFace, Sparkles, Star, Trophy, Users, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { api, faceCropUrl, fetchAllPhotos, thumbUrl } from '@/api/client'
-import { useMe, usePeople, useSession } from '@/api/queries'
+import { useMe, usePeople, usePeopleMergeSuggestions, useSession } from '@/api/queries'
 import type { Person } from '@/api/types'
 import { ExportDialog } from '@/components/ExportDialog'
 import { FaceSearchDialog } from '@/components/FaceSearchDialog'
@@ -82,10 +82,13 @@ function PeopleInner() {
   const navigate = useNavigate()
   const session = useSession(sessionId)
   const people = usePeople(sessionId)
+  const suggestionsQ = usePeopleMergeSuggestions(sessionId)
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   const [showHidden, setShowHidden] = useState(false)
   const [mergeOpen, setMergeOpen] = useState(false)
   const [into, setInto] = useState<number | null>(null)
+  const [dismissedPairs, setDismissedPairs] = useState<ReadonlySet<string>>(() => new Set())
+  const [mergingPair, setMergingPair] = useState<string | null>(null)
   const [view, setView] = useState<'cards' | 'best'>('cards')
   const [bestN, setBestN] = useState(3)
   const [exportFolders, setExportFolders] = useState<Record<string, number[]> | null>(null)
@@ -95,6 +98,24 @@ function PeopleInner() {
   const list = useMemo(() => (people.data ?? []).filter((p) => showHidden || !p.hidden), [people.data, showHidden])
   const hiddenCount = (people.data ?? []).filter((p) => p.hidden).length
   const chosen = list.filter((p) => selected.has(p.id))
+
+  const pairKey = (a: number, b: number) => `${Math.min(a, b)}:${Math.max(a, b)}`
+  const visibleSuggestions = useMemo(() => {
+    const byId = new Map((people.data ?? []).map((p) => [p.id, p]))
+    const seen = new Set<string>()
+    const out: Array<{ key: string; a: Person; b: Person; similarity: number }> = []
+    for (const s of suggestionsQ.data ?? []) {
+      const a = byId.get(s.person_a)
+      const b = byId.get(s.person_b)
+      if (!a || !b || a.id === b.id) continue
+      if (!showHidden && (a.hidden || b.hidden)) continue
+      const key = pairKey(a.id, b.id)
+      if (dismissedPairs.has(key) || seen.has(key)) continue
+      seen.add(key)
+      out.push({ key, a, b, similarity: s.similarity })
+    }
+    return out
+  }, [people.data, suggestionsQ.data, dismissedPairs, showHidden])
 
   // "Best N per person" works on the selection, or on everyone shown when nothing is selected.
   const bestIds = useMemo(() => (chosen.length ? chosen : list).map((p) => p.id), [chosen, list])
@@ -183,27 +204,53 @@ function PeopleInner() {
     setMergeOpen(true)
   }
 
-  const doMerge = async () => {
-    if (into === null) return
-    setMergeOpen(false)
-    const merging = chosen.filter((p) => p.id !== into)
+  const mergeTargets = async (targets: Person[], targetId: number): Promise<boolean> => {
+    const merging = targets.filter((p) => p.id !== targetId)
+    if (merging.length === 0) return false
     // Snapshot the people that are about to disappear so the merge can be undone (no entry if the faces cannot be read).
     const merged: MergedPersonSnapshot[] | null = await Promise.all(
       merging.map(async (p) => ({ id: p.id, name: p.name, hidden: p.hidden, faceIds: (await api.personFaces(p.id)).face_ids })),
     ).catch(() => null)
     try {
-      await api.mergePeople(chosen.map((p) => p.id), into)
+      await api.mergePeople(targets.map((p) => p.id), targetId)
       if (merged) {
-        const intoNameBefore = chosen.find((p) => p.id === into)?.name ?? null
-        useHistory.getState().push(mergePeopleEntry({ label: t('history.mergePeople', { n: chosen.length }), api, into, intoNameBefore, merged, after: () => refreshPeople(qc) }))
+        const intoNameBefore = targets.find((p) => p.id === targetId)?.name ?? null
+        useHistory.getState().push(mergePeopleEntry({ label: t('history.mergePeople', { n: targets.length }), api, into: targetId, intoNameBefore, merged, after: () => refreshPeople(qc) }))
       }
-      setSelected(new Set())
+      setSelected((prev) => {
+        const next = new Set(prev)
+        for (const p of merging) next.delete(p.id)
+        return next
+      })
       refresh()
-      push('success', t('people.merged', { n: chosen.length }), 2500)
+      push('success', t('people.merged', { n: targets.length }), 2500)
+      return true
     } catch (err) {
       fail(err)
+      return false
     }
   }
+
+  const doMerge = async () => {
+    if (into === null) return
+    setMergeOpen(false)
+    if (await mergeTargets(chosen, into)) setSelected(new Set())
+  }
+
+  const acceptSuggestion = async (key: string, a: Person, b: Person) => {
+    setMergingPair(key)
+    try {
+      // Prefer keeping a named person; otherwise keep the one with more photos.
+      const target = a.name && !b.name ? a : !a.name && b.name ? b : b.photo_count > a.photo_count ? b : a
+      if (await mergeTargets([a, b], target.id)) {
+        setDismissedPairs((prev) => new Set(prev).add(key))
+      }
+    } finally {
+      setMergingPair(null)
+    }
+  }
+
+  const dismissSuggestion = (key: string) => setDismissedPairs((prev) => new Set(prev).add(key))
 
   return (
     <div className="flex h-full flex-col" data-testid="people-page">
@@ -279,6 +326,66 @@ function PeopleInner() {
       </section>
 
       <main className="min-h-0 flex-1 overflow-y-auto p-4">
+        {!people.isPending && !people.isError && list.length > 0 && visibleSuggestions.length > 0 && (
+          <section
+            className="mb-4 rounded-card border border-ai/35 bg-ai/10 px-3 py-2.5"
+            aria-label={t('people.mergeSuggestionsTitle', { n: visibleSuggestions.length })}
+            data-testid="merge-suggestions-banner"
+          >
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ai">
+              <Sparkles size={14} aria-hidden="true" />
+              <span>{t('people.mergeSuggestionsTitle', { n: visibleSuggestions.length })}</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {visibleSuggestions.map(({ key, a, b, similarity }) => {
+                const isBusy = mergingPair === key
+                const pct = Math.round(similarity * 100)
+                return (
+                  <div
+                    key={key}
+                    className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-panel px-2.5 py-1.5"
+                    data-testid="merge-suggestion-item"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <img src={faceCropUrl(a.cover_face_id, 128)} alt="" className="h-7 w-7 rounded-full object-cover" draggable={false} />
+                      <span className="max-w-24 truncate text-xs font-medium text-fg">{personLabel(a, t('person.unnamed'))}</span>
+                    </div>
+                    <span className="tnum rounded-full border border-ai/30 bg-ai/10 px-1.5 py-0.5 text-[11px] font-medium text-ai" title={t('people.mergeSuggestionSim', { pct })}>
+                      {pct}%
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <img src={faceCropUrl(b.cover_face_id, 128)} alt="" className="h-7 w-7 rounded-full object-cover" draggable={false} />
+                      <span className="max-w-24 truncate text-xs font-medium text-fg">{personLabel(b, t('person.unnamed'))}</span>
+                    </div>
+                    <div className="flex items-center gap-1 pl-1">
+                      <button
+                        type="button"
+                        className="btn btn-primary !h-7 px-2 text-xs"
+                        disabled={mergingPair !== null}
+                        onClick={() => void acceptSuggestion(key, a, b)}
+                        data-testid="merge-suggestion-accept"
+                      >
+                        {isBusy ? <Loader2 size={12} className="animate-spin" /> : <Merge size={12} />}
+                        {t('people.mergeSuggestionAccept')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost !h-7 px-2 text-xs text-muted"
+                        disabled={isBusy}
+                        onClick={() => dismissSuggestion(key)}
+                        aria-label={`${t('people.mergeSuggestionDismiss')}: ${personLabel(a, t('person.unnamed'))} & ${personLabel(b, t('person.unnamed'))}`}
+                        data-testid="merge-suggestion-dismiss"
+                      >
+                        <X size={12} />
+                        {t('people.mergeSuggestionDismiss')}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
         {people.isPending ? (
           <div className="flex h-full items-center justify-center gap-2 text-muted">
             <Loader2 className="animate-spin" size={18} />

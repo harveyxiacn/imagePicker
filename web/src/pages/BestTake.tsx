@@ -84,7 +84,8 @@ export function BestTake() {
 
   const stack = useEdit((s) => s.stack)
   const analysis = usePhotoAnalysis(baseId ?? undefined).data
-  const faceIdOf = useCallback((trackId: number, photoId: number) => facesQ.data?.tracks.find((tr) => tr.track_id === trackId)?.cells[String(photoId)]?.id, [facesQ.data])
+  const faceOf = useCallback((trackId: number, photoId: number) => facesQ.data?.tracks.find((tr) => tr.track_id === trackId)?.cells[String(photoId)] ?? null, [facesQ.data])
+  const faceIdOf = useCallback((trackId: number, photoId: number) => faceOf(trackId, photoId)?.id, [faceOf])
   const view = useMemo(() => (plan ? buildPlanView(plan, { baseId: baseId ?? undefined, order, stack, faceIdOf }) : []), [plan, baseId, order, stack, faceIdOf])
   const boxes: FaceBox[] = useMemo(
     () =>
@@ -297,7 +298,7 @@ export function BestTake() {
               {t('besttake.noPeople')}
             </div>
           ) : (
-            <BestTakePanel person={person} retargeted={chosenBase !== null && chosenBase !== plan?.base_photo_id} busy={busy} onChoose={choose} onRestore={restore} />
+            <BestTakePanel person={person} retargeted={chosenBase !== null && chosenBase !== plan?.base_photo_id} busy={busy} faceOf={faceOf} onChoose={choose} onRestore={restore} />
           )}
         </aside>
       </div>

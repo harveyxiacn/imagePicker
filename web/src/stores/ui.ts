@@ -8,6 +8,7 @@ import type { PackedRow } from '@/lib/gridPack'
 import { EMPTY_SELECTION, type SelectionState } from '@/lib/selection'
 
 export type View = 'grid' | 'loupe' | 'compare' | 'group'
+export type GridAspect = 'contain' | 'cover'
 export type { Theme, Contrast } from '@/lib/appearance'
 export type Lang = 'zh-CN' | 'en'
 
@@ -40,6 +41,9 @@ interface UiState {
   /** M4: save-as-smart-collection dialog, face search dialog */
   saveCollectionOpen: boolean
   faceSearchOpen: boolean
+  /** Library smart workflow dialogs */
+  storyCullOpen: boolean
+  insightsOpen: boolean
   /** Library face the face search dialog searches with (face menu); null = upload a photo. */
   faceSearchFace: { id: number; photo_id: number } | null
   /** Library left sidebar (smart collections) */
@@ -58,6 +62,7 @@ interface UiState {
 
   // persisted preferences
   thumbSize: number
+  gridAspect: GridAspect
   inspectorOpen: boolean
   theme: Theme
   /** High-contrast palette (WCAG AA text and focus rings), on top of dark / light. */
@@ -90,6 +95,8 @@ interface UiState {
   setExportPreset: (p: string | null) => void
   setSaveCollectionOpen: (b: boolean) => void
   setFaceSearchOpen: (b: boolean) => void
+  setStoryCullOpen: (b: boolean) => void
+  setInsightsOpen: (b: boolean) => void
   /** Opens the face search dialog on a face already in the library. */
   openFaceSearch: (face: { id: number; photo_id: number }) => void
   setSidebarOpen: (b: boolean) => void
@@ -97,6 +104,7 @@ interface UiState {
   setConnection: (c: ConnectionStatus) => void
   toggleZoom: () => void
   setThumbSize: (n: number) => void
+  setGridAspect: (a: GridAspect) => void
   setInspectorOpen: (b: boolean) => void
   setTheme: (t: Theme) => void
   setContrast: (c: Contrast) => void
@@ -137,6 +145,8 @@ export const useUi = create<UiState>()(
       saveCollectionOpen: false,
       faceSearchOpen: false,
       faceSearchFace: null,
+      storyCullOpen: false,
+      insightsOpen: false,
       sidebarOpen: !narrow,
       timelineOpen: false,
       cullMode: 'single',
@@ -145,6 +155,7 @@ export const useUi = create<UiState>()(
       gridCols: 6,
       setGridCols: (gridCols) => set({ gridCols }),
       thumbSize: 176,
+      gridAspect: 'contain',
       inspectorOpen: !narrow,
       theme: 'dark',
       contrast: 'normal',
@@ -174,6 +185,8 @@ export const useUi = create<UiState>()(
       setExportPreset: (exportPreset) => set({ exportPreset }),
       setSaveCollectionOpen: (saveCollectionOpen) => set({ saveCollectionOpen }),
       setFaceSearchOpen: (faceSearchOpen) => set({ faceSearchOpen, faceSearchFace: null }),
+      setStoryCullOpen: (storyCullOpen) => set({ storyCullOpen }),
+      setInsightsOpen: (insightsOpen) => set({ insightsOpen }),
       openFaceSearch: (face) => set({ faceSearchOpen: true, faceSearchFace: { id: face.id, photo_id: face.photo_id } }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
       setTimelineOpen: (timelineOpen) => set({ timelineOpen }),
@@ -181,6 +194,7 @@ export const useUi = create<UiState>()(
       setConnection: (connection) => set({ connection }),
       toggleZoom: () => set((s) => ({ zoomToggle: s.zoomToggle + 1 })),
       setThumbSize: (thumbSize) => set({ thumbSize }),
+      setGridAspect: (gridAspect) => set({ gridAspect }),
       setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
       setTheme: (theme) => set({ theme }),
       setContrast: (contrast) => set({ contrast }),
@@ -208,12 +222,15 @@ export const useUi = create<UiState>()(
           saveCollectionOpen: false,
           faceSearchOpen: false,
           faceSearchFace: null,
+          storyCullOpen: false,
+          insightsOpen: false,
         })),
     }),
     {
       name: 'imagepicker.ui',
       partialize: (s) => ({
         thumbSize: s.thumbSize,
+        gridAspect: s.gridAspect,
         inspectorOpen: s.inspectorOpen,
         sidebarOpen: s.sidebarOpen,
         theme: s.theme,

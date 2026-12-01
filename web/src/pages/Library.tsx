@@ -14,6 +14,7 @@ import { FilterBar } from '@/components/FilterBar'
 import { Grid } from '@/components/Grid'
 import { GroupView } from '@/components/GroupView'
 import { HelpOverlay } from '@/components/HelpOverlay'
+import { InsightsDialog } from '@/components/InsightsDialog'
 import { Inspector } from '@/components/Inspector'
 import { Loupe } from '@/components/Loupe'
 import { CullView } from '@/components/mobile/CullView'
@@ -26,6 +27,7 @@ import { ModelConsentDialog } from '@/components/ModelConsentDialog'
 import { usePhotoMenu } from '@/components/PhotoMenu'
 import { SaveCollectionDialog } from '@/components/SaveCollectionDialog'
 import { StatusBar } from '@/components/StatusBar'
+import { StoryCullDialog } from '@/components/StoryCullDialog'
 import { TimelinePanel } from '@/components/TimelinePanel'
 import { TopBar } from '@/components/TopBar'
 import { acceptAiRatings, editPhotos } from '@/lib/actions'
@@ -71,6 +73,8 @@ export function Library() {
   const timelineOpen = useUi((s) => s.timelineOpen)
   const photoMenu = usePhotoMenu(sessionId)
   const exportOpen = useUi((s) => s.exportOpen)
+  const storyCullOpen = useUi((s) => s.storyCullOpen)
+  const insightsOpen = useUi((s) => s.insightsOpen)
   const groupedPref = useUi((s) => s.grouped)
   const expandAll = useUi((s) => s.expandAll)
   const expandedStacks = useUi((s) => s.expandedStacks)
@@ -460,6 +464,8 @@ export function Library() {
       </Modal>
       {photoMenu.node}
       <SaveCollectionDialog />
+      <StoryCullDialog open={storyCullOpen} onOpenChange={useUi.getState().setStoryCullOpen} sessionId={sessionId} />
+      <InsightsDialog open={insightsOpen} onOpenChange={useUi.getState().setInsightsOpen} sessionId={sessionId} />
       <FaceSearchDialog sessionId={sessionId} />
       <ExportDialog open={exportOpen} onOpenChange={useUi.getState().setExportOpen} selectedIds={selectedIds} allIds={allIds} fullIds={fullIds} photos={photos} />
     </div>

@@ -77,7 +77,14 @@ import type {
   SettingsPatch,
   SearchMeta,
   SearchResponse,
-  TaskRecord, CardImportBody, ImportSources } from './types'
+  TaskRecord,
+  CardImportBody,
+  ImportSources,
+  PeopleMergeSuggestionsResponse,
+  StoryCullResponse,
+  SessionInsights,
+  MatchReferenceBody,
+} from './types'
 import { joinCsvText } from '@/lib/csvText'
 import { orderByHits, SEARCH_LIMIT } from '@/lib/search'
 import type { OffsetsAction } from '@/lib/timeAlign'
@@ -324,6 +331,12 @@ export const api = {
     request<DeviceOffsets>('PUT', `/sessions/${sessionId}/devices/offsets`, body),
   people: (session_id?: number) =>
     request<{ people: Person[] }>('GET', `/people${session_id !== undefined ? `?session_id=${session_id}` : ''}`),
+  peopleMergeSuggestions: (sessionId: number) =>
+    request<PeopleMergeSuggestionsResponse>('GET', `/sessions/${sessionId}/people/merge-suggestions`),
+  storyCull: (sessionId: number, count: number) =>
+    request<StoryCullResponse>('POST', `/sessions/${sessionId}/story-cull`, { count }),
+  sessionInsights: (sessionId: number) =>
+    request<SessionInsights>('GET', `/sessions/${sessionId}/insights`),
   patchPerson: (id: number, body: { name?: string | null; hidden?: boolean }) =>
     request<{ person: Person }>('PATCH', `/people/${id}`, body),
   /** Ids of the faces assigned to a person (needed to undo a merge). */
@@ -339,6 +352,8 @@ export const api = {
   putEdits: (id: number, stack: EditStack) => request<EditsPutResponse>('PUT', `/edits/${id}`, { stack }),
   deleteEdits: (id: number) => request<void>('DELETE', `/edits/${id}`),
   autoEdit: (id: number, mode: AutoMode) => request<{ adjust: Adjust }>('POST', `/edits/${id}/auto`, { mode }),
+  matchReference: (id: number, body: MatchReferenceBody) =>
+    request<{ adjust: Adjust }>('POST', `/photos/${id}/edits/match-reference`, body),
   autoCrop: (id: number, body: AutoCropBody) => request<AutoCropResult>('POST', `/edits/${id}/auto-crop`, body),
   syncEdits: (body: SyncBody) => request<{ updated: number }>('POST', '/edits/sync', body),
   presets: () => request<{ presets: Preset[] }>('GET', '/presets'),

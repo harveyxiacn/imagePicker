@@ -103,6 +103,8 @@ describe('i18n', () => {
       ['analysis', ['profile_lite', 'profile_lite_desc', 'profile_standard_remote', 'profile_standard_remote_desc']],
       ['settings', ['remote', 'devices'].map((k) => `nav.${k}`)],
       ['mobile', ['library', 'cull', 'people', 'settings'].map((k) => `nav.${k}`)],
+      ['mobile', ['adjust', 'portrait', 'ai', 'crop'].map((k) => `edit.${k}`)],
+      ['insights', ['blurry_focal', 'slow_shutter', 'high_closed_eyes', 'closed_eyes', 'high_overexposed', 'best_focal'].map((k) => `tip_${k}`)],
       ['remote', ['invalid_code', 'pair_expired', 'host_unreachable', 'rate_limited', 'bad_qr'].map((k) => `err_${k}`)],
       ['remote', ['required', 'invalid'].flatMap((k) => [`url_${k}`, `code_${k}`])],
       ['remote', ['connected', 'offline', 'unpaired'].map((k) => `state_${k}`)],

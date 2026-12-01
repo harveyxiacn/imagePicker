@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, CalendarRange, FolderHeart, HeartHandshake, Library, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { BarChart3, CalendarDays, CalendarRange, FolderHeart, HeartHandshake, Library, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -191,6 +191,14 @@ export function CollectionsSidebar({ sessionId }: { sessionId: number }) {
   const setSidebarOpen = useUi((s) => s.setSidebarOpen)
   const timelineOpen = useUi((s) => s.timelineOpen)
   const setTimelineOpen = useUi((s) => s.setTimelineOpen)
+  const setStoryCullOpen = useUi((s) => s.setStoryCullOpen)
+  const setInsightsOpen = useUi((s) => s.setInsightsOpen)
+  const openDialog = (openFn: (b: boolean) => void) => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1023px)').matches) {
+      setSidebarOpen(false)
+    }
+    openFn(true)
+  }
   const list = q.data ?? []
   const anyActive = list.some((c) => collectionActive(c.query, filter))
 
@@ -241,6 +249,24 @@ export function CollectionsSidebar({ sessionId }: { sessionId: number }) {
         >
           <CalendarDays size={13} />
           {t('timelineView.title')}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ai w-full justify-start"
+          onClick={() => openDialog(setStoryCullOpen)}
+          data-testid="story-cull-open"
+        >
+          <Sparkles size={13} />
+          {t('storyCull.button')}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost w-full justify-start"
+          onClick={() => openDialog(setInsightsOpen)}
+          data-testid="insights-open"
+        >
+          <BarChart3 size={13} />
+          {t('insights.button')}
         </button>
         <Link to="/taste" className="btn btn-ghost w-full justify-start" data-testid="taste-link">
           <HeartHandshake size={13} />

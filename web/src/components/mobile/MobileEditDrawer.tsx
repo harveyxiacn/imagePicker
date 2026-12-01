@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, Columns2, Eclipse, History, Loader2, Mountain, RotateCcw, ScanFace, Sparkles, User, Wand2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Columns2, Crop, Eclipse, History, Loader2, Mountain, RotateCcw, ScanFace, Sparkles, User, Wand2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePhotoPresets } from '@/api/queries'
@@ -8,8 +8,11 @@ import { applyPreset, getAdjust, isEmptyStack, SLIDER_SPEC, setGlobalField } fro
 import { autoApply, changeStack, commitLive, resetAll, setLive } from '@/lib/editActions'
 import { haptic } from '@/lib/haptics'
 import { useEdit } from '@/stores/edit'
+import { AiPanel } from '../edit/BasicPanels'
+import { CropPanel } from '../edit/CropPanel'
 import { HistoryList } from '../edit/HistoryPanel'
 import { PortraitPanel } from '../edit/PortraitPanel'
+import { PresetsPanel } from '../edit/PresetsPanel'
 import { Sheet } from './Sheet'
 
 const AUTO_MODES: { mode: AutoMode; icon: typeof Wand2 }[] = [
@@ -18,7 +21,7 @@ const AUTO_MODES: { mode: AutoMode; icon: typeof Wand2 }[] = [
   { mode: 'landscape', icon: Mountain },
 ]
 
-type Tab = 'adjust' | 'portrait'
+type Tab = 'adjust' | 'portrait' | 'ai' | 'crop'
 
 /** Hold to see the original; release to return to the edit. */
 export function HoldCompare() {
@@ -128,19 +131,21 @@ export function MobileEditDrawer({ photo }: { photo: Photo }) {
           </div>
 
           {/* tabs */}
-          <div className="flex gap-1 px-3 pb-1">
-            <div className="flex gap-1" role="tablist">
-              {(['adjust', 'portrait'] as Tab[]).map((tb) => (
+          <div className="flex items-center gap-1 px-3 pb-1">
+            <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto" role="tablist">
+              {(['adjust', 'portrait', 'ai', 'crop'] as Tab[]).map((tb) => (
                 <button
                   key={tb}
                   role="tab"
                   aria-selected={tab === tb}
-                  className={`flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm ${tab === tb ? 'bg-accent text-accent-fg font-semibold' : 'text-muted'}`}
+                  className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm whitespace-nowrap ${tab === tb ? 'bg-accent text-accent-fg font-semibold' : 'text-muted'}`}
                   onClick={() => setTab(tb)}
                   data-testid={`drawer-tab-${tb}`}
                 >
                   {tb === 'portrait' && <ScanFace size={14} />}
-                  {t(tb === 'adjust' ? 'mobile.edit.adjust' : 'mobile.edit.portrait')}
+                  {tb === 'ai' && <Sparkles size={14} />}
+                  {tb === 'crop' && <Crop size={14} />}
+                  {t(`mobile.edit.${tb}`)}
                 </button>
               ))}
             </div>
@@ -229,9 +234,18 @@ export function MobileEditDrawer({ photo }: { photo: Photo }) {
                 </div>
               </div>
             </div>
-          ) : (
+          ) : tab === 'portrait' ? (
             <div className="max-h-[38dvh] overflow-y-auto overscroll-contain" data-testid="drawer-portrait">
               <PortraitPanel key={photo.id} photo={photo} />
+            </div>
+          ) : tab === 'ai' ? (
+            <div className="max-h-[38dvh] overflow-y-auto overscroll-contain" data-testid="drawer-ai">
+              <AiPanel />
+              <PresetsPanel photoId={photo.id} />
+            </div>
+          ) : (
+            <div className="max-h-[38dvh] overflow-y-auto overscroll-contain" data-testid="drawer-crop">
+              <CropPanel key={photo.id} photo={photo} defaultCollapsed={false} />
             </div>
           )}
         </>

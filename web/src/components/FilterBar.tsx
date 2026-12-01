@@ -1,4 +1,4 @@
-import { ChevronsUpDown, FolderPlus, Layers, Search, SlidersHorizontal, Star, X } from 'lucide-react'
+import { ChevronsUpDown, FolderPlus, Frame, Layers, Maximize2, Search, SlidersHorizontal, Star, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDevices, usePeople, useSession } from '@/api/queries'
@@ -89,6 +89,8 @@ export function FilterBar({ sessionId, shown, total, showSize }: Props) {
   const resetFilter = useUi((s) => s.resetFilter)
   const thumbSize = useUi((s) => s.thumbSize)
   const setThumbSize = useUi((s) => s.setThumbSize)
+  const gridAspect = useUi((s) => s.gridAspect)
+  const setGridAspect = useUi((s) => s.setGridAspect)
   const groupedPref = useUi((s) => s.grouped)
   const { byRelevance, grouped } = searchLayout(filter.search, groupedPref)
   const setGrouped = useUi((s) => s.setGrouped)
@@ -256,19 +258,32 @@ export function FilterBar({ sessionId, shown, total, showSize }: Props) {
 
         <div className="ml-auto flex items-center gap-4">
           {showSize && (
-            <label className="flex items-center gap-2">
-              <span className="text-muted">{t('filter.size')}</span>
-              <input
-                type="range"
-                min={96}
-                max={320}
-                step={8}
-                value={thumbSize}
-                onChange={(e) => setThumbSize(Number(e.target.value))}
-                aria-label={t('filter.size')}
-                className="w-28"
-              />
-            </label>
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-2">
+                <span className="text-muted">{t('filter.size')}</span>
+                <input
+                  type="range"
+                  min={96}
+                  max={320}
+                  step={8}
+                  value={thumbSize}
+                  onChange={(e) => setThumbSize(Number(e.target.value))}
+                  aria-label={t('filter.size')}
+                  className="w-28"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-icon"
+                aria-pressed={gridAspect === 'cover'}
+                aria-label={gridAspect === 'cover' ? t('grid.aspectContain') : t('grid.aspectCover')}
+                title={gridAspect === 'cover' ? t('grid.aspectCoverTip') : t('grid.aspectContainTip')}
+                onClick={() => setGridAspect(gridAspect === 'cover' ? 'contain' : 'cover')}
+                data-testid="grid-aspect-toggle"
+              >
+                {gridAspect === 'cover' ? <Maximize2 size={14} /> : <Frame size={14} />}
+              </button>
+            </div>
           )}
           <span className="tnum whitespace-nowrap text-muted" data-testid="showing">
             {t('filter.showing', { x: fmt(shown), y: fmt(total) })}

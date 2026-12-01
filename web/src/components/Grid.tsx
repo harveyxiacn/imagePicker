@@ -1,7 +1,8 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Ban, Flag as FlagIcon, FilterX, ImageOff, Layers, Unlink } from 'lucide-react'
+import { Ban, Flag as FlagIcon, FilterX, Home, ImageOff, Images, Layers, RotateCcw, Unlink } from 'lucide-react'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import type { TFunction } from 'i18next'
 import { api, thumbUrl } from '@/api/client'
 import type { Photo } from '@/api/types'
@@ -12,7 +13,7 @@ import { photoLabel } from '@/lib/photoLabel'
 import { aiScoreTip } from '@/lib/score'
 import { clickSelect } from '@/lib/selection'
 import { visiblePhotos, type GridItem, type StackInfo } from '@/lib/stacks'
-import { useUi } from '@/stores/ui'
+import { useUi, type GridAspect } from '@/stores/ui'
 import { colorVar } from '@/lib/colors'
 import { FoldedTile, SegmentDivider, SegmentHeader } from './GridSegments'
 import { Glyph } from './Glyph'
@@ -27,6 +28,7 @@ interface CellProps {
   photo: Photo
   stack: StackInfo | null
   size: number
+  gridAspect: GridAspect
   selected: boolean
   active: boolean
   onToggleStack: (burstId: number) => void
@@ -37,7 +39,7 @@ interface CellProps {
 const sameStack = (a: StackInfo | null, b: StackInfo | null) =>
   a === b || (!!a && !!b && a.burstId === b.burstId && a.count === b.count && a.expanded === b.expanded && a.isCover === b.isCover)
 
-const Cell = memo(function Cell({ photo, stack, size, selected, active, onToggleStack, t }: CellProps) {
+const Cell = memo(function Cell({ photo, stack, size, gridAspect, selected, active, onToggleStack, t }: CellProps) {
   const [failed, setFailed] = useState(false)
   const showBadges = size >= 100
   const rejected = photo.flag === -1
@@ -83,7 +85,7 @@ const Cell = memo(function Cell({ photo, stack, size, selected, active, onToggle
             decoding="async"
             draggable={false}
             onError={() => setFailed(true)}
-            className="h-full w-full object-contain transition-opacity"
+            className={`h-full w-full transition-opacity ${gridAspect === 'cover' ? 'object-cover' : 'object-contain'}`}
             style={{ opacity: missing ? 0.35 : rejected ? 0.4 : 1, filter: missing ? 'grayscale(1)' : undefined }}
           />
         ) : failed ? (
@@ -210,6 +212,7 @@ const Cell = memo(function Cell({ photo, stack, size, selected, active, onToggle
 }, (a, b) =>
   a.photo === b.photo &&
   a.size === b.size &&
+  a.gridAspect === b.gridAspect &&
   a.selected === b.selected &&
   a.active === b.active &&
   a.onToggleStack === b.onToggleStack &&
@@ -237,6 +240,7 @@ export function Grid({ items, onOpen, onToggleStack, onToggleScene, onContext, f
   const { t } = useTranslation()
   const [ref, size] = useElementSize<HTMLDivElement>()
   const thumbSize = useUi((s) => s.thumbSize)
+  const gridAspect = useUi((s) => s.gridAspect)
   const selection = useUi((s) => s.selection)
   const activeId = useUi((s) => s.activeId)
 
@@ -351,16 +355,33 @@ export function Grid({ items, onOpen, onToggleStack, onToggleScene, onContext, f
     >
       {empty ? (
         filtered ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-muted" data-testid="grid-empty-filtered">
-            <FilterX size={28} className="text-faint" aria-hidden="true" />
-            <div className="text-fg">{t('grid.emptyFiltered')}</div>
-            {hiddenCount != null && hiddenCount > 0 && <div>{t('grid.emptyHidden', { n: hiddenCount })}</div>}
-            <button className="btn mt-1" onClick={() => useUi.getState().resetFilter()} data-testid="grid-empty-clear">
+          <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center" data-testid="grid-empty-filtered">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-line bg-elevated text-muted shadow-sm">
+              <FilterX size={26} aria-hidden="true" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="text-sm font-medium text-fg">{t('grid.emptyFiltered')}</div>
+              {hiddenCount != null && hiddenCount > 0 && <div className="text-xs text-muted">{t('grid.emptyHidden', { n: hiddenCount })}</div>}
+            </div>
+            <button type="button" className="btn btn-primary mt-1" onClick={() => useUi.getState().resetFilter()} data-testid="grid-empty-clear">
+              <RotateCcw size={13} />
               {t('filter.clear')}
             </button>
           </div>
         ) : (
-          <div className="flex h-full items-center justify-center text-muted">{t('grid.empty')}</div>
+          <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center" data-testid="grid-empty">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-line bg-elevated text-muted shadow-sm">
+              <Images size={26} aria-hidden="true" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="text-sm font-medium text-fg">{t('grid.empty')}</div>
+              <div className="text-xs text-muted">{t('grid.emptyHint')}</div>
+            </div>
+            <Link to="/" className="btn mt-1" data-testid="grid-empty-home">
+              <Home size={13} />
+              {t('grid.backHome')}
+            </Link>
+          </div>
         )
       ) : (
         <div className="relative w-full" style={{ height: virt.getTotalSize() }}>
@@ -393,6 +414,7 @@ export function Grid({ items, onOpen, onToggleStack, onToggleScene, onContext, f
                           photo={c.item.photo}
                           stack={c.item.stack}
                           size={cell}
+                          gridAspect={gridAspect}
                           selected={selection.ids.has(c.item.photo.id)}
                           active={c.item.photo.id === activeId}
                           onToggleStack={onToggleStack}

@@ -359,4 +359,130 @@ export const m4Handlers = [
     emitTaste()
     return new HttpResponse(null, { status: 204 })
   }),
+
+  // ---- Smart workflows: merge suggestions, story cull, insights ----
+  http.get('/api/sessions/:id/people/merge-suggestions', async ({ params }) => {
+    await lat()
+    const sid = Number(params.id)
+    const people = peopleListOf(sid).filter((p) => !p.hidden)
+    const suggestions: Array<{ person_a: number; person_b: number; similarity: number }> = []
+    if (people.length >= 2) {
+      suggestions.push({ person_a: people[0].id, person_b: people[1].id, similarity: 0.89 })
+    }
+    if (people.length >= 4) {
+      suggestions.push({ person_a: people[2].id, person_b: people[3].id, similarity: 0.81 })
+    }
+    return HttpResponse.json({ suggestions })
+  }),
+
+  http.post('/api/sessions/:id/story-cull', async ({ params, request }) => {
+    await delay(100 + Math.random() * 120)
+    const sid = Number(params.id)
+    const s = getSession(sid)
+    if (!s) return err(404, 'not_found', 'session not found')
+    const body = (await request.json()) as { count?: number }
+    const count = Math.max(1, Math.min(s.photos.length, Math.round(body?.count ?? 9)))
+    const eligible = [...s.photos]
+      .filter((p) => p.flag !== -1)
+      .sort((a, b) => (b.ai_score ?? 0.5) - (a.ai_score ?? 0.5) || a.id - b.id)
+    const chosen = eligible.slice(0, count).sort((a, b) => (a.taken_at ?? 0) - (b.taken_at ?? 0) || a.id - b.id)
+    const scenes = new Set(chosen.map((p) => p.scene_type ?? 'other'))
+    const faces = sessionFaces(sid)
+    const chosenSet = new Set(chosen.map((p) => p.id))
+    const peopleIds = new Set(faces.filter((f) => chosenSet.has(f.photo_id) && f.person_id != null).map((f) => f.person_id!))
+    return HttpResponse.json({
+      photo_ids: chosen.map((p) => p.id),
+      covered_scenes: scenes.size,
+      covered_people: peopleIds.size,
+    })
+  }),
+
+  http.get('/api/sessions/:id/insights', async ({ params }) => {
+    await lat()
+    const sid = Number(params.id)
+    const s = getSession(sid)
+    if (!s) return err(404, 'not_found', 'session not found')
+    const photos = s.photos
+    const analyzedPhotos = photos.filter((p) => p.analyzed)
+    const scores = analyzedPhotos.map((p) => p.ai_score).filter((v): v is number => v !== null)
+    const avgScore = scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 1000) / 1000 : null
+
+    const issueCounts: Record<string, number> = {}
+    for (const p of analyzedPhotos) {
+      for (const issue of p.issues) issueCounts[issue] = (issueCounts[issue] ?? 0) + 1
+    }
+
+    const focalRanges: Array<{ label: string; match: (f: number) => boolean }> = [
+      { label: '<24mm', match: (f) => f < 24 },
+      { label: '24-35mm', match: (f) => f >= 24 && f <= 35 },
+      { label: '36-70mm', match: (f) => f > 35 && f <= 70 },
+      { label: '71-135mm', match: (f) => f > 70 && f <= 135 },
+      { label: '>135mm', match: (f) => f > 135 },
+    ]
+    const focal_buckets = focalRanges.map((r) => {
+      const list = photos.filter((p) => p.focal_mm != null && p.focal_mm > 0 && r.match(p.focal_mm))
+      const blurry = list.filter((p) => p.issues.includes('blurry')).length
+      const sc = list.map((p) => p.ai_score).filter((v): v is number => v !== null)
+      return {
+        label: r.label,
+        count: list.length,
+        blurry,
+        avg_score: sc.length ? Math.round((sc.reduce((a, b) => a + b, 0) / sc.length) * 1000) / 1000 : null,
+      }
+    })
+
+    const SLOW_60 = 1 / 60 + 1e-6
+    const FAST_250 = 1 / 250 - 1e-7
+    const FAST_1000 = 1 / 1000 - 1e-7
+    const shutterRanges: Array<{ label: string; match: (s: number) => boolean }> = [
+      { label: '<1/60s', match: (v) => v > SLOW_60 },
+      { label: '1/60-1/250s', match: (v) => v >= FAST_250 && v <= SLOW_60 },
+      { label: '1/250-1/1000s', match: (v) => v >= FAST_1000 && v < FAST_250 },
+      { label: '>1/1000s', match: (v) => v < FAST_1000 },
+    ]
+    const shutter_buckets = shutterRanges.map((r) => {
+      const list = photos.filter((p) => p.shutter_s != null && p.shutter_s > 0 && r.match(p.shutter_s))
+      const blurry = list.filter((p) => p.issues.includes('blurry')).length
+      return { label: r.label, count: list.length, blurry }
+    })
+
+    const pct = (n: number, d: number) => (d === 0 ? 0 : Math.round((n / d) * 100))
+    const tips: Array<{ kind: string; key: string; params: Record<string, string | number> }> = []
+    const slowShutter = shutter_buckets[0]
+    if (slowShutter && slowShutter.count > 0 && slowShutter.blurry > 0) {
+      tips.push({
+        kind: 'warning',
+        key: 'slow_shutter',
+        params: { shutter: slowShutter.label, blurry: slowShutter.blurry, count: slowShutter.count, pct: pct(slowShutter.blurry, slowShutter.count) },
+      })
+    }
+    const closedEyes = issueCounts.closed_eyes ?? 0
+    if (closedEyes > 0) {
+      tips.push({
+        kind: 'warning',
+        key: 'high_closed_eyes',
+        params: { count: closedEyes, analyzed: analyzedPhotos.length, pct: pct(closedEyes, analyzedPhotos.length) },
+      })
+    }
+    const bestFocal = [...focal_buckets]
+      .filter((b) => b.count > 0 && b.avg_score !== null)
+      .sort((a, b) => (b.avg_score ?? 0) - (a.avg_score ?? 0) || b.count - a.count)[0]
+    if (bestFocal && bestFocal.avg_score !== null) {
+      tips.push({
+        kind: 'positive',
+        key: 'best_focal',
+        params: { focal: bestFocal.label, count: bestFocal.count, avg_score: bestFocal.avg_score },
+      })
+    }
+
+    return HttpResponse.json({
+      total: photos.length,
+      analyzed: analyzedPhotos.length,
+      avg_score: avgScore,
+      issue_counts: issueCounts,
+      focal_buckets,
+      shutter_buckets,
+      tips,
+    })
+  }),
 ]

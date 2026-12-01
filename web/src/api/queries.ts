@@ -241,6 +241,26 @@ export function usePeople(sessionId?: number) {
   })
 }
 
+export function usePeopleMergeSuggestions(sessionId: number) {
+  const ok = useNotGuest()
+  return useQuery({
+    queryKey: qk.peopleMergeSuggestions(sessionId),
+    queryFn: () => api.peopleMergeSuggestions(sessionId),
+    select: (d) => d.suggestions,
+    staleTime: 30_000,
+    enabled: ok,
+  })
+}
+
+export function useSessionInsights(sessionId: number, enabled = true) {
+  return useQuery({
+    queryKey: qk.sessionInsights(sessionId),
+    queryFn: () => api.sessionInsights(sessionId),
+    staleTime: 30_000,
+    enabled,
+  })
+}
+
 export function useLuts() {
   return useQuery({ queryKey: qk.luts, queryFn: api.luts, select: (d) => d.luts, staleTime: 60_000 })
 }

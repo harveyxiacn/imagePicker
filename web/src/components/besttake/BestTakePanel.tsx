@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Ban, Check, RotateCcw, Star } from 'lucide-react'
+import { AlertTriangle, Ban, Check, Eye, EyeOff, Focus, RotateCcw, Smile, Sparkles, Star } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { faceCropUrl } from '@/api/client'
+import type { Face } from '@/api/types'
 import { sortedWarnings, visibleCandidates, type CandidateView, type PersonView } from '@/lib/besttake'
 import { commitLive, setLive } from '@/lib/editActions'
 import { bestTakeOf, updateBestTake } from '@/lib/patches'
@@ -17,12 +18,41 @@ interface Props {
   /** another frame was chosen as base: composability is relative to the plan's base, results may differ */
   retargeted: boolean
   busy: boolean
+  /** Optional face metrics lookup from burst faces matrix for candidate diff micro-badges. */
+  faceOf?: (trackId: number, photoId: number) => Face | null | undefined
   onChoose: (person: PersonView, c: CandidateView) => void
   onRestore: (person: PersonView) => void
 }
 
+interface MicroBadge {
+  key: string
+  label: string
+  tone: string
+  icon: typeof Eye
+}
+
+function candidateBadges(c: CandidateView, face: Face | null | undefined, baseScore: number | undefined, t: (k: string) => string): MicroBadge[] {
+  const out: MicroBadge[] = []
+  if (face) {
+    if (face.eyes_open != null) {
+      if (face.eyes_open >= 0.6) out.push({ key: 'eyes', label: t('besttake.badgeEyesOpen'), tone: 'bg-success/15 text-success', icon: Eye })
+      else if (face.eyes_open < 0.4) out.push({ key: 'closed', label: t('besttake.badgeEyesClosed'), tone: 'bg-warning/15 text-warning', icon: EyeOff })
+    }
+    if (face.smile != null && face.smile >= 0.55) {
+      out.push({ key: 'smile', label: t('besttake.badgeSmile'), tone: 'bg-ai/15 text-ai', icon: Smile })
+    }
+    if (face.gaze != null && face.gaze >= 0.6) {
+      out.push({ key: 'gaze', label: t('besttake.badgeGaze'), tone: 'bg-accent/15 text-accent-text', icon: Focus })
+    }
+  }
+  if (out.length === 0 && c.composable && !c.isBase && (baseScore === undefined || c.score > baseScore)) {
+    out.push({ key: 'composable', label: t('besttake.badgeComposable'), tone: 'bg-ai/15 text-ai', icon: Sparkles })
+  }
+  return out.slice(0, 3)
+}
+
 /** Right column of the Best Take editor (doc 04 3.4): candidates of the selected person, blend controls, warnings, restore. */
-export function BestTakePanel({ person, retargeted, busy, onChoose, onRestore }: Props) {
+export function BestTakePanel({ person, retargeted, busy, faceOf, onChoose, onRestore }: Props) {
   const { t } = useTranslation()
   const personLabel = usePersonLabel()
   const qc = useQueryClient()
@@ -38,6 +68,7 @@ export function BestTakePanel({ person, retargeted, busy, onChoose, onRestore }:
     )
   }
   const shown = visibleCandidates(person, all)
+  const baseScore = person.candidates.find((c) => c.isBase)?.score
   const patch = person.person_id !== null ? bestTakeOf(stack, person.person_id) : undefined
   const who = personLabel(person.person_id, person.name)
   const warnings = sortedWarnings(result?.ok ? result.warnings : [])
@@ -65,6 +96,7 @@ export function BestTakePanel({ person, retargeted, busy, onChoose, onRestore }:
         <div className="grid grid-cols-3 gap-2" data-testid="bt-candidates">
           {shown.map((c) => {
             const disabled = !c.composable
+            const badges = disabled ? [] : candidateBadges(c, faceOf?.(person.track_id, c.photo_id), baseScore, t)
             return (
               <button
                 key={c.photo_id}
@@ -100,6 +132,19 @@ export function BestTakePanel({ person, retargeted, busy, onChoose, onRestore }:
                   <span className="tnum font-medium">#{c.frame ?? '?'}</span>
                   <span className="tnum text-muted">{c.score}</span>
                 </span>
+                {badges.length > 0 && (
+                  <span className="flex flex-wrap gap-0.5 px-1 pb-1" data-testid="bt-candidate-badges">
+                    {badges.map((b) => {
+                      const Icon = b.icon
+                      return (
+                        <span key={b.key} className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] leading-none font-medium ${b.tone}`}>
+                          <Icon size={9} aria-hidden="true" />
+                          {b.label}
+                        </span>
+                      )
+                    })}
+                  </span>
+                )}
                 {c.isBase && <span className="bg-panel px-1.5 pb-1 text-[11px] text-muted">{t('besttake.base')}</span>}
                 {disabled && <span className="px-1.5 pb-1 text-[11px] leading-tight text-danger">{reasonText('besttake', c.reason)}</span>}
               </button>

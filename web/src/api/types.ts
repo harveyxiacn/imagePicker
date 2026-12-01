@@ -1641,3 +1641,55 @@ export interface RemoteDevice {
   created_at: number
   last_seen: number | null
 }
+
+// ---- Smart workflows: merge suggestions, story cull, insights, style match ----
+
+export interface PeopleMergeSuggestion {
+  person_a: number
+  person_b: number
+  similarity: number
+}
+
+export interface PeopleMergeSuggestionsResponse {
+  suggestions: PeopleMergeSuggestion[]
+}
+
+export interface StoryCullResponse {
+  photo_ids: number[]
+  covered_scenes: number
+  covered_people: number
+}
+
+export interface InsightsFocalBucket {
+  label: string
+  count: number
+  blurry: number
+  avg_score: number | null
+}
+
+export interface InsightsShutterBucket {
+  label: string
+  count: number
+  blurry: number
+}
+
+export interface InsightsTip {
+  kind: string
+  key: string
+  params: Record<string, string | number>
+}
+
+export interface SessionInsights {
+  total: number
+  analyzed: number
+  avg_score: number | null
+  issue_counts: Record<string, number>
+  focal_buckets: InsightsFocalBucket[]
+  shutter_buckets: InsightsShutterBucket[]
+  tips: InsightsTip[]
+}
+
+export interface MatchReferenceBody {
+  reference_photo_id: number
+  strength?: number
+}

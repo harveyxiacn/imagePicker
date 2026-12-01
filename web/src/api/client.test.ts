@@ -147,3 +147,47 @@ describe('request()', () => {
     await expect(api.photos({ session_id: 1 }, ac.signal)).rejects.toSatisfy(isAbortError)
   })
 })
+
+describe('smart workflow endpoints', () => {
+  it('calls GET /sessions/:id/people/merge-suggestions', async () => {
+    const payload = { suggestions: [{ person_a: 1, person_b: 2, similarity: 0.91 }] }
+    fetchMock.mockResolvedValueOnce(json(payload))
+    await expect(api.peopleMergeSuggestions(7)).resolves.toEqual(payload)
+    expect(urlOf(0).pathname).toBe('/api/sessions/7/people/merge-suggestions')
+    expect(fetchMock.mock.calls[0][1].method).toBe('GET')
+  })
+
+  it('calls POST /sessions/:id/story-cull with count', async () => {
+    const payload = { photo_ids: [1, 3, 5], covered_scenes: 2, covered_people: 3 }
+    fetchMock.mockResolvedValueOnce(json(payload))
+    await expect(api.storyCull(7, 18)).resolves.toEqual(payload)
+    expect(urlOf(0).pathname).toBe('/api/sessions/7/story-cull')
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST')
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ count: 18 })
+  })
+
+  it('calls GET /sessions/:id/insights', async () => {
+    const payload = {
+      total: 10,
+      analyzed: 8,
+      avg_score: 0.78,
+      issue_counts: { blurry: 1 },
+      focal_buckets: [],
+      shutter_buckets: [],
+      tips: [],
+    }
+    fetchMock.mockResolvedValueOnce(json(payload))
+    await expect(api.sessionInsights(7)).resolves.toEqual(payload)
+    expect(urlOf(0).pathname).toBe('/api/sessions/7/insights')
+    expect(fetchMock.mock.calls[0][1].method).toBe('GET')
+  })
+
+  it('calls POST /photos/:id/edits/match-reference with reference_photo_id and strength', async () => {
+    const payload = { adjust: { exposure: 0.35, contrast: 12, source: 'match_reference' } }
+    fetchMock.mockResolvedValueOnce(json(payload))
+    await expect(api.matchReference(10, { reference_photo_id: 22, strength: 0.75 })).resolves.toEqual(payload)
+    expect(urlOf(0).pathname).toBe('/api/photos/10/edits/match-reference')
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST')
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ reference_photo_id: 22, strength: 0.75 })
+  })
+})

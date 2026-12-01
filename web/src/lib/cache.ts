@@ -32,6 +32,8 @@ export const qk = {
   filterOptions: (sid: number) => ['filterOptions', sid] as const,
   peopleAll: ['people'] as const,
   people: (sid: number | undefined) => ['people', sid ?? 'all'] as const,
+  peopleMergeSuggestions: (sid: number) => ['people', 'merge-suggestions', sid] as const,
+  sessionInsights: (sid: number) => ['insights', sid] as const,
   photoPeople: (photoId: number) => ['photoPeople', photoId] as const,
   photoPeopleAll: ['photoPeople'] as const,
   collections: ['collections'] as const,

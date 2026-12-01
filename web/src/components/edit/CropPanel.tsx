@@ -11,7 +11,7 @@ import { Section } from './Section'
 import { Slider } from './Slider'
 
 /** Crop & straighten: aspect presets, angle slider, `R` toggles the on-canvas crop tool. */
-export function CropPanel({ photo }: { photo: Photo }) {
+export function CropPanel({ photo, defaultCollapsed = true }: { photo: Photo; defaultCollapsed?: boolean }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const stack = useEdit((s) => s.stack)
@@ -48,7 +48,7 @@ export function CropPanel({ photo }: { photo: Photo }) {
     <Section
       id="crop"
       title={t('edit.crop')}
-      defaultCollapsed
+      defaultCollapsed={defaultCollapsed}
       right={
         <button
           className="chip"

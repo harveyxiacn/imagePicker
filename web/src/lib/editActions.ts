@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
-import type { AutoMode, EditSection, EditStack } from '@/api/types'
+import type { Adjust, AutoMode, EditSection, EditStack } from '@/api/types'
 import { useEdit } from '@/stores/edit'
 import { useToasts } from '@/stores/toasts'
 import { patchPhotosInCache, qk } from './cache'
@@ -128,26 +128,48 @@ export function resetAll(qc: QueryClient, label: string): boolean {
   return changeStack(qc, emptyStack(), label)
 }
 
-// ---------------------------------------------------------------- AI one-click
+// ---------------------------------------------------------------- AI one-click & match-reference
+
+/** Merge a server-computed `Adjust` into the open photo's stack, push an undo entry, and flash changed sliders. */
+function applyServerAdjust(qc: QueryClient, photoId: number, mode: string, adjust: Adjust, label: string): boolean {
+  if (useEdit.getState().photoId !== photoId) return false
+  const cur = useEdit.getState().stack
+  const next = mergeAuto(cur, adjust)
+  const diff = diffAdjust(getAdjust(cur), getAdjust(next))
+  const changed = changeStack(qc, next, label)
+  const nonce = Date.now()
+  useEdit.getState().setAutoApplied({ mode, diff, nonce })
+  useEdit.getState().setFlash(diff.map((d) => d.key))
+  setTimeout(() => {
+    if (useEdit.getState().autoApplied?.nonce === nonce) useEdit.getState().setFlash([])
+  }, 1800)
+  return changed
+}
 
 export async function autoApply(qc: QueryClient, mode: AutoMode, label: string): Promise<boolean> {
-  const st = useEdit.getState()
-  const photoId = st.photoId
+  const photoId = useEdit.getState().photoId
   if (photoId === null) return false
   try {
     const { adjust } = await api.autoEdit(photoId, mode)
-    if (useEdit.getState().photoId !== photoId) return false
-    const cur = useEdit.getState().stack
-    const next = mergeAuto(cur, adjust)
-    const diff = diffAdjust(getAdjust(cur), getAdjust(next))
-    const changed = changeStack(qc, next, label)
-    const nonce = Date.now()
-    useEdit.getState().setAutoApplied({ mode, diff, nonce })
-    useEdit.getState().setFlash(diff.map((d) => d.key))
-    setTimeout(() => {
-      if (useEdit.getState().autoApplied?.nonce === nonce) useEdit.getState().setFlash([])
-    }, 1800)
-    return changed
+    return applyServerAdjust(qc, photoId, mode, adjust, label)
+  } catch (err) {
+    useToasts.getState().push('error', errorText(err), 5000)
+    return false
+  }
+}
+
+/** Match color/tone from a reference photo (`POST /api/photos/:id/edits/match-reference`), undoable as one step. */
+export async function matchReferenceApply(
+  qc: QueryClient,
+  referencePhotoId: number,
+  strength: number,
+  label: string,
+): Promise<boolean> {
+  const photoId = useEdit.getState().photoId
+  if (photoId === null) return false
+  try {
+    const { adjust } = await api.matchReference(photoId, { reference_photo_id: referencePhotoId, strength })
+    return applyServerAdjust(qc, photoId, 'match_reference', adjust, label)
   } catch (err) {
     useToasts.getState().push('error', errorText(err), 5000)
     return false
