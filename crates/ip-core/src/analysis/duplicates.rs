@@ -6,10 +6,12 @@
 //!   the edit store use) and the same file size, wherever they live: another folder, another
 //!   session, another root.
 //! - **Near** duplicates are the same picture saved again without its metadata (a messenger
-//!   download, a "save for web" export, a screenshot of the file): the perceptual hash differs in
-//!   at most [`DUP_PHASH_MAX_BITS`] of 64 bits, the aspect ratio is the same, and one of the two
-//!   has no capture time (no EXIF). The last condition is what keeps the frames of a burst, which
-//!   are as close as 0-4 bits, out of the duplicates.
+//!   download, a "save for web" export, a screenshot of the file) or re-exported with EXIF kept
+//!   at the exact same capture timestamp (`taken_at`) but a different `file_size` and at most
+//!   [`DUP_DUAL_EXIF_MAX_BITS`] differing pHash bits: the perceptual hash differs in at most
+//!   [`DUP_PHASH_MAX_BITS`] of 64 bits (or [`DUP_DUAL_EXIF_MAX_BITS`] when both carry EXIF) and
+//!   the aspect ratio is the same. The metadata / timestamp / size rules keep burst frames out of
+//!   the duplicates.
 //!
 //! Both relations are joined transitively; a group is identified by its smallest photo id.
 
@@ -23,6 +25,9 @@ use std::collections::HashMap;
 /// still stay within 4 bits for about 85-95 % of them). The metadata rule above, not this
 /// threshold, keeps the frames of a burst out.
 pub const DUP_PHASH_MAX_BITS: u32 = 4;
+/// Tighter perceptual-hash distance when both photos carry EXIF capture time (`taken_at` equal
+/// and `file_size` different, e.g. edited or re-compressed export retaining EXIF).
+pub const DUP_DUAL_EXIF_MAX_BITS: u32 = 2;
 /// Allowed relative difference of the aspect ratios of two near-duplicates.
 pub const DUP_ASPECT_TOLERANCE: f64 = 0.01;
 
@@ -50,6 +55,8 @@ pub struct DupItem {
     pub height: Option<i64>,
     /// The file carries a capture time (EXIF); `false` = nothing but file times.
     pub has_capture_time: bool,
+    /// EXIF capture timestamp (UTC ms), when known.
+    pub taken_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,9 +118,17 @@ pub fn near_pair(a: &DupItem, b: &DupItem, p: &DupParams) -> bool {
     let (Some(x), Some(y)) = (a.phash, b.phash) else {
         return false;
     };
-    (!a.has_capture_time || !b.has_capture_time)
-        && (x ^ y).count_ones() <= p.max_bits
-        && same_aspect(a, b)
+    if !same_aspect(a, b) {
+        return false;
+    }
+    let bits = (x ^ y).count_ones();
+    if !a.has_capture_time || !b.has_capture_time {
+        return bits <= p.max_bits;
+    }
+    a.taken_at.is_some()
+        && a.taken_at == b.taken_at
+        && matches!((a.file_size, b.file_size), (Some(sa), Some(sb)) if sa != sb)
+        && bits <= p.max_bits.min(DUP_DUAL_EXIF_MAX_BITS)
 }
 
 /// Finds every duplicate group among `items`.
@@ -179,6 +194,39 @@ pub fn find_duplicates(items: &[DupItem], p: &DupParams) -> Vec<DupAssign> {
         }
     }
 
+    // dual-EXIF near duplicates: both have capture time and exact same `taken_at`, different
+    // `file_size`, and tight pHash similarity (<= DUP_DUAL_EXIF_MAX_BITS).
+    let mut by_taken_at: HashMap<i64, Vec<usize>> = HashMap::new();
+    for (i, it) in items.iter().enumerate() {
+        if it.has_capture_time && it.phash.is_some() && it.file_size.is_some() {
+            if let Some(t) = it.taken_at {
+                by_taken_at.entry(t).or_default().push(i);
+            }
+        }
+    }
+    for bucket in by_taken_at.values().filter(|b| b.len() > 1) {
+        if bucket.len() <= 64 || p.max_bits < DUP_DUAL_EXIF_MAX_BITS {
+            for (pos, &i) in bucket.iter().enumerate() {
+                for &j in &bucket[pos + 1..] {
+                    if near_pair(&items[i], &items[j], p) {
+                        dsu.union(i, j);
+                    }
+                }
+            }
+        } else {
+            for &i in bucket {
+                let Some(h) = items[i].phash else { continue };
+                for c in 0..chunks {
+                    for &j in index.get(&(c, chunk_of(h, c))).into_iter().flatten() {
+                        if j > i && near_pair(&items[i], &items[j], p) {
+                            dsu.union(i, j);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
     for i in 0..n {
         let r = dsu.find(i);
@@ -218,6 +266,16 @@ mod tests {
             width: Some(6000),
             height: Some(4000),
             has_capture_time: true,
+            taken_at: None,
+        }
+    }
+
+    fn shot_at(id: i64, h: u64, taken_at: i64, size: i64) -> DupItem {
+        DupItem {
+            phash: Some(h),
+            taken_at: Some(taken_at),
+            file_size: Some(size),
+            ..item(id)
         }
     }
 
@@ -460,5 +518,45 @@ mod tests {
             let d = (hc ^ phash_of(&synthetic(480, 320, seed))).count_ones();
             assert!(d > 2 * DUP_PHASH_MAX_BITS, "seed {seed}: {d} bits");
         }
+    }
+
+    #[test]
+    fn dual_exif_reexport_with_different_size_is_near_duplicate() {
+        const T: i64 = 1_714_694_400_000;
+        // Original and re-exported / edited copy keeping identical EXIF timestamp, <= 2 bits apart
+        for bits in 0..=2 {
+            let items = vec![
+                shot_at(1, H, T, 4_000_000),
+                shot_at(2, flip(H, bits), T, 1_500_000),
+            ];
+            assert_eq!(
+                groups(&find_duplicates(&items, &p())),
+                vec![(1, 1, "near"), (2, 1, "near")],
+                "{bits} bits apart"
+            );
+        }
+    }
+
+    #[test]
+    fn dual_exif_rejects_same_size_different_second_or_more_than_2_bits() {
+        const T: i64 = 1_714_694_400_000;
+        let orig = shot_at(1, H, T, 4_000_000);
+        // Same timestamp & same file_size: guard against identical-size collisions
+        let same_size = shot_at(2, H, T, 4_000_000);
+        assert!(find_duplicates(&[orig.clone(), same_size], &p()).is_empty());
+
+        // Different timestamp (even 1 second later): burst frames must never match
+        let next_sec = shot_at(3, H, T + 1000, 3_900_000);
+        assert!(find_duplicates(&[orig.clone(), next_sec], &p()).is_empty());
+
+        // 3 bits apart with dual EXIF: tighter limit (<= 2) rejects it
+        let three_bits = shot_at(4, flip(H, 3), T, 1_500_000);
+        assert!(find_duplicates(&[orig.clone(), three_bits], &p()).is_empty());
+
+        // Different aspect ratio with dual EXIF: cropped edit is not a duplicate
+        let mut cropped = shot_at(5, H, T, 1_500_000);
+        cropped.width = Some(4000);
+        cropped.height = Some(4000);
+        assert!(find_duplicates(&[orig, cropped], &p()).is_empty());
     }
 }

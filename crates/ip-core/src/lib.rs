@@ -2,6 +2,7 @@
 
 pub mod admin;
 pub mod analysis;
+pub mod analytics;
 pub mod assistant;
 pub mod auth;
 pub mod backup;
@@ -9,6 +10,7 @@ pub mod card;
 pub mod catalog;
 pub mod collage;
 pub mod collections;
+pub mod cull;
 pub mod db;
 pub mod device;
 pub mod diagnostics;
@@ -29,7 +31,9 @@ pub mod lite;
 pub mod logging;
 pub mod model;
 pub mod paths;
+pub mod people;
 pub mod portable;
+pub mod privacy_blur;
 pub mod remote;
 pub mod roots;
 pub mod runtime;
@@ -54,9 +58,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+pub use analysis::cluster::MergeSuggestion;
 pub use analysis::types::*;
+pub use analytics::{CoachTip, FocalBucket, SessionInsights, ShutterBucket};
 pub use card::{CardImportRequest, CardReport, CardSource};
 pub use collage::CollageRequest;
+pub use cull::StoryCullOut;
 pub use edit::{
     AutoCropKind, AutoCropOut, AutoCropRequest, AutoRequest, CheckedStack, EditDoc, EditPut,
     LutOut, PresetApplied, PresetApplyRequest, PresetCreate, PresetFit, PresetOut, Preview,

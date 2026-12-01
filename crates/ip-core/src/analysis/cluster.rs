@@ -5,8 +5,81 @@
 
 use std::collections::HashSet;
 
+use serde::Serialize;
+
 use super::scoring::BLURRY_BELOW;
-use super::vecs::{cosine, normalize};
+use super::vecs::{cosine, norm, normalize};
+
+/// Default cosine similarity window for suggesting merges of split people.
+pub const MERGE_SUGGEST_MIN_COS: f32 = 0.30;
+pub const MERGE_SUGGEST_MAX_COS: f32 = 0.46;
+/// Maximum number of merge suggestions returned at once.
+pub const MERGE_SUGGEST_LIMIT: usize = 20;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct MergeSuggestion {
+    pub person_a: i64,
+    pub person_b: i64,
+    pub similarity: f32,
+}
+
+/// Finds unlinked pairs of people whose centroid cosine similarity falls within
+/// `[min_cos, max_cos]`, sorted by descending similarity (at most [`MERGE_SUGGEST_LIMIT`] pairs).
+pub fn suggest_merges(
+    people: &[(i64, Vec<f32>, usize)],
+    cannot_link: &HashSet<(i64, i64)>,
+    min_cos: f32,
+    max_cos: f32,
+) -> Vec<MergeSuggestion> {
+    if people.len() < 2 || min_cos > max_cos {
+        return Vec::new();
+    }
+    let valid: Vec<usize> = people
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, emb, _))| !emb.is_empty() && norm(emb) >= 1e-12)
+        .map(|(i, _)| i)
+        .collect();
+
+    let mut suggestions = Vec::new();
+    let mut seen: HashSet<(i64, i64)> = HashSet::new();
+    for (pos, &i) in valid.iter().enumerate() {
+        let (id_a, ref emb_a, _) = people[i];
+        for &j in &valid[pos + 1..] {
+            let (id_b, ref emb_b, _) = people[j];
+            if id_a == id_b || emb_a.len() != emb_b.len() {
+                continue;
+            }
+            let (pa, pb) = if id_a < id_b {
+                (id_a, id_b)
+            } else {
+                (id_b, id_a)
+            };
+            if cannot_link.contains(&(pa, pb))
+                || cannot_link.contains(&(pb, pa))
+                || !seen.insert((pa, pb))
+            {
+                continue;
+            }
+            let sim = cosine(emb_a, emb_b);
+            if sim.is_finite() && sim >= min_cos && sim <= max_cos {
+                suggestions.push(MergeSuggestion {
+                    person_a: pa,
+                    person_b: pb,
+                    similarity: sim,
+                });
+            }
+        }
+    }
+    suggestions.sort_by(|a, b| {
+        b.similarity
+            .total_cmp(&a.similarity)
+            .then(a.person_a.cmp(&b.person_a))
+            .then(a.person_b.cmp(&b.person_b))
+    });
+    suggestions.truncate(MERGE_SUGGEST_LIMIT);
+    suggestions
+}
 
 /// Same person if the cosine of identity embeddings is at least this (AuraFace: same person
 /// 0.43-0.66, different people < 0.2 on real photos).
@@ -675,5 +748,74 @@ mod tests {
             a[0],
             Assignment::Person(1) | Assignment::Person(2)
         ));
+    }
+
+    #[test]
+    fn suggest_merges_filters_range_cannot_link_and_sorts() {
+        // cos(0, 69) ≈ 0.358, cos(0, 65) ≈ 0.423, cos(0, 60) = 0.50 (above 0.46), cos(0, 80) ≈ 0.174 (below 0.30)
+        // Use orthogonal extra dims so pairs don't accidentally match each other unexpectedly.
+        let emb_base = |x: f32, y: f32, z: f32| vec![x, y, z];
+        let mut p1 = emb_base(1.0, 0.0, 0.0);
+        let mut p2 = emb_base(0.35, 0.9367, 0.0); // cos with p1 = 0.35
+        let mut p3 = emb_base(0.42, 0.0, 0.9075); // cos with p1 = 0.42, cos with p2 ≈ 0.147
+        let mut p4 = emb_base(0.50, 0.8660, 0.0); // cos with p1 = 0.50 (>0.46), cos with p2 ≈ 0.986 (>0.46)
+        let mut p5 = emb_base(0.20, 0.0, -0.9798); // cos with p1 = 0.20 (<0.30), cos with p3 ≈ -0.805
+        for v in [&mut p1, &mut p2, &mut p3, &mut p4, &mut p5] {
+            normalize(v);
+        }
+        let people = vec![
+            (10, p1.clone(), 5),
+            (20, p2.clone(), 3),
+            (30, p3.clone(), 4),
+            (40, p4, 2),
+            (50, p5, 6),
+        ];
+        // No cannot_link: (10, 30) ~ 0.42, (10, 20) ~ 0.35 (and check p2 vs p4/p5 etc. — none else in [0.30, 0.46])
+        let out = suggest_merges(&people, &HashSet::new(), 0.30, 0.46);
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert_eq!((out[0].person_a, out[0].person_b), (10, 30));
+        assert!((out[0].similarity - 0.42).abs() < 0.01);
+        assert_eq!((out[1].person_a, out[1].person_b), (10, 20));
+        assert!((out[1].similarity - 0.35).abs() < 0.01);
+
+        // cannot_link given in reverse order (30, 10) still blocks (10, 30)
+        let mut cl = HashSet::new();
+        cl.insert((30, 10));
+        let out = suggest_merges(&people, &cl, 0.30, 0.46);
+        assert_eq!(out.len(), 1);
+        assert_eq!((out[0].person_a, out[0].person_b), (10, 20));
+    }
+
+    #[test]
+    fn suggest_merges_caps_at_20_and_handles_edge_cases() {
+        // 1 central person (id 0) and 25 candidates in orthogonal directions with cosine 0.31..0.45
+        let dim = 26;
+        let mut anchor = vec![0.0f32; dim];
+        anchor[0] = 1.0;
+        let mut people = vec![(1, anchor, 10)];
+        for k in 1..=25usize {
+            let cos = 0.30 + k as f32 * 0.006; // 0.306 ..= 0.450
+            let mut v = vec![0.0f32; dim];
+            v[0] = cos;
+            v[k] = (1.0 - cos * cos).sqrt();
+            people.push((k as i64 + 1, v, k));
+        }
+        // Candidates 2..=26 are pairwise positive ~0.09..0.20 (<0.30), so only pairs with id 1 match.
+        let out = suggest_merges(
+            &people,
+            &HashSet::new(),
+            MERGE_SUGGEST_MIN_COS,
+            MERGE_SUGGEST_MAX_COS,
+        );
+        assert_eq!(out.len(), MERGE_SUGGEST_LIMIT);
+        assert_eq!(out[0].person_b, 26); // highest similarity (0.450)
+        assert_eq!(out[19].person_b, 7); // 20th highest (0.336)
+        assert!(out.windows(2).all(|w| w[0].similarity >= w[1].similarity));
+
+        // Edge cases: empty, zero vectors, mismatched dimensions, inverted range
+        assert!(suggest_merges(&[], &HashSet::new(), 0.30, 0.46).is_empty());
+        assert!(suggest_merges(&people, &HashSet::new(), 0.50, 0.30).is_empty());
+        let bad = vec![(1, vec![0.0, 0.0], 1), (2, vec![1.0, 0.0, 0.0], 1)];
+        assert!(suggest_merges(&bad, &HashSet::new(), 0.0, 1.0).is_empty());
     }
 }

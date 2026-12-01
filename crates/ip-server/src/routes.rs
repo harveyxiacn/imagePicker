@@ -791,6 +791,39 @@ pub async fn export_presets() -> Json<Value> {
     Json(json!({ "presets": ip_core::export::EXPORT_PRESETS }))
 }
 
+pub async fn people_merge_suggestions(
+    State(st): State<AppState>,
+    ApiPath(id): ApiPath<i64>,
+) -> ApiResult<Json<Value>> {
+    let suggestions = st.core.merge_suggestions(id).await?;
+    Ok(Json(json!({ "suggestions": suggestions })))
+}
+
+#[derive(Deserialize)]
+pub struct StoryCullRequest {
+    #[serde(default = "default_story_count")]
+    count: usize,
+}
+
+fn default_story_count() -> usize {
+    9
+}
+
+pub async fn story_cull(
+    State(st): State<AppState>,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(req): ApiJson<StoryCullRequest>,
+) -> ApiResult<Json<ip_core::StoryCullOut>> {
+    Ok(Json(st.core.story_cull(id, req.count).await?))
+}
+
+pub async fn session_insights(
+    State(st): State<AppState>,
+    ApiPath(id): ApiPath<i64>,
+) -> ApiResult<Json<ip_core::SessionInsights>> {
+    Ok(Json(st.core.session_insights(id).await?))
+}
+
 /// Unknown `/api/*` -> JSON 404; everything else -> SPA from `web_dir` with `index.html` fallback.
 pub async fn fallback(State(st): State<AppState>, req: Request) -> Response {
     let path = req.uri().path();

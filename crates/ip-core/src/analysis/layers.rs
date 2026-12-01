@@ -287,7 +287,7 @@ pub struct DupChange {
 pub fn refresh_duplicates(conn: &mut Connection) -> Result<DupChange> {
     let items: Vec<DupItem> = {
         let mut st = conn.prepare(
-            "SELECT p.id, p.content_key, p.file_size, a.phash, p.width, p.height, p.taken_at IS NOT NULL
+            "SELECT p.id, p.content_key, p.file_size, a.phash, p.width, p.height, p.taken_at IS NOT NULL, p.taken_at
              FROM photo p LEFT JOIN analysis a ON a.photo_id=p.id
              WHERE p.meta_done=1 AND COALESCE(p.missing,0)=0 AND p.pair_id IS NULL",
         )?;
@@ -301,6 +301,7 @@ pub fn refresh_duplicates(conn: &mut Connection) -> Result<DupChange> {
                     width: r.get(4)?,
                     height: r.get(5)?,
                     has_capture_time: r.get::<_, i64>(6)? != 0,
+                    taken_at: r.get(7)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -830,5 +831,37 @@ mod tests {
         assert_eq!(events_of(&c, 1), vec![vec![s1]]);
         assert_eq!(dup_of(&c, a), (Some(a), Some("exact".into())));
         assert_eq!(dup_of(&c, b), (Some(a), Some("exact".into())));
+    }
+
+    #[test]
+    fn dual_exif_near_duplicates_match_same_second_reexport_only() {
+        let mut c = conn();
+        const H0: u64 = 0x0F0F_3C3C_A5A5_5A5A;
+        const H1: u64 = 0xF0F0_C3C3_5A5A_A5A5;
+        let orig = photo(&c, 1, "a.jpg", BASE);
+        let reexport = photo(&c, 1, "a-edit.jpg", BASE);
+        let burst_next = photo(&c, 1, "a-burst.jpg", BASE + 1000);
+        let three_bits = photo(&c, 1, "a-3bits.jpg", BASE);
+        // Independent same-size pair on another picture (H1) to ensure same file_size never matches
+        let same_size_a = photo(&c, 1, "b1.jpg", BASE);
+        let same_size_b = photo(&c, 1, "b2.jpg", BASE);
+
+        set(&c, reexport, "file_size=2400");
+        set(&c, burst_next, "file_size=2500");
+        set(&c, three_bits, "file_size=2600");
+
+        phash(&c, orig, H0);
+        phash(&c, reexport, H0 ^ 0b11); // 2 bits from orig, same taken_at, different size
+        phash(&c, burst_next, H0); // different taken_at -> burst frame
+        phash(&c, three_bits, H0 ^ 0b11100); // 3 bits from orig, 5 bits from reexport
+        phash(&c, same_size_a, H1);
+        phash(&c, same_size_b, H1); // identical size (1000) -> not near-dup
+
+        refresh_duplicates(&mut c).unwrap();
+        assert_eq!(dup_of(&c, orig), (Some(orig), Some("near".into())));
+        assert_eq!(dup_of(&c, reexport), (Some(orig), Some("near".into())));
+        for id in [burst_next, three_bits, same_size_a, same_size_b] {
+            assert_eq!(dup_of(&c, id), (None, None), "photo {id}");
+        }
     }
 }

@@ -154,6 +154,12 @@ pub fn build_router_auth(
             "/sessions/{id}/filter-options",
             get(routes::session_filter_options),
         )
+        .route(
+            "/sessions/{id}/people/merge-suggestions",
+            get(routes::people_merge_suggestions),
+        )
+        .route("/sessions/{id}/story-cull", post(routes::story_cull))
+        .route("/sessions/{id}/insights", get(routes::session_insights))
         .route("/sessions/{id}/rescan", post(files::rescan))
         .route("/sessions/{id}/relocate", post(files::relocate))
         .route("/photos/reject-files", post(files::reject_files))
@@ -200,6 +206,10 @@ pub fn build_router_auth(
             get(m3::get_edit).put(m3::put_edit).delete(m3::delete_edit),
         )
         .route("/edits/{id}/auto", post(m3::auto_edit))
+        .route(
+            "/photos/{id}/edits/match-reference",
+            post(m3::match_reference),
+        )
         .route("/edits/{id}/auto-crop", post(m3::auto_crop))
         .route("/edits/{id}/presets", get(m3::photo_presets))
         .route("/edits/{id}/preset", post(m3::apply_preset))

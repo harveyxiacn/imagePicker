@@ -951,6 +951,39 @@ impl Core {
             .await
     }
 
+    /// `POST /api/photos/{id}/edits/match-reference`: fit editable global sliders to match a
+    /// reference photo's tone and colour look (nothing is saved).
+    pub async fn match_reference(
+        &self,
+        photo_id: i64,
+        reference_photo_id: i64,
+        strength: f32,
+    ) -> Result<Adjust> {
+        let strength = if strength.is_finite() {
+            strength.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let (target_ref, ref_ref) = self
+            .db
+            .call(move |c| {
+                Ok((
+                    catalog::photo_ref(c, photo_id)?,
+                    catalog::photo_ref(c, reference_photo_id)?,
+                ))
+            })
+            .await?;
+        self.render
+            .run_gated(move |svc, _| {
+                let target = svc.proxy(&target_ref, 512)?;
+                let reference = svc.proxy(&ref_ref, 512)?;
+                Ok(ip_render::color_match::match_reference_adjust(
+                    &target, &reference, strength,
+                ))
+            })
+            .await
+    }
+
     /// `POST /api/edits/{id}/auto-crop`: suggested crop (nothing is saved; the client puts it in
     /// the edit stack). Straighten uses `analysis.tilt_deg` when confident, else the CPU
     /// estimator of `ip-render` on the proxy.

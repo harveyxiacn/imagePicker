@@ -81,6 +81,30 @@ pub async fn auto_edit(
     }))
 }
 
+#[derive(Deserialize)]
+pub struct MatchReferenceRequest {
+    reference_photo_id: i64,
+    #[serde(default = "default_strength")]
+    strength: f32,
+}
+
+fn default_strength() -> f32 {
+    1.0
+}
+
+pub async fn match_reference(
+    State(st): State<AppState>,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(req): ApiJson<MatchReferenceRequest>,
+) -> ApiResult<Json<AutoResponse>> {
+    Ok(Json(AutoResponse {
+        adjust: st
+            .core
+            .match_reference(id, req.reference_photo_id, req.strength)
+            .await?,
+    }))
+}
+
 pub async fn auto_crop(
     State(st): State<AppState>,
     ApiPath(id): ApiPath<i64>,
